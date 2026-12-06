@@ -1,0 +1,43 @@
+# Handover Package — Coding Agents
+
+When design is approved and the technical PoC has succeeded, give the coding agent this package.
+
+## Required Artefacts
+
+1. **Project Plan (Version 2)** — `docs/PROJECT_PLAN_V2.md`
+2. **Release 1 Spec (One-page)** — `docs/RELEASE_1_SPEC.md`
+3. **State Transitions** — `docs/STATE_TRANSITIONS.md`
+4. **Architecture Notes** — `docs/ARCHITECTURE.md`
+5. Approved design screenshots + prototype link
+6. Product data + photos (when ready)
+7. Technical PoC results and notes
+8. List of any still-open business decisions
+
+## Instructions for the Coding Agent
+
+```
+Follow the Release 1 scope and the one-page spec strictly.
+If something is not listed in Release 1 or the one-page spec, do not implement it — raise it instead.
+Prefer simple, readable code over clever abstractions.
+All money and stock logic must live on the server.
+Use database transactions for order creation, stock reservation and payment state changes.
+Make webhook and stock operations idempotent.
+Store money as integer paise.
+Never trust prices, discounts or stock values sent by the browser.
+```
+
+## Recommended Development Order
+
+1. Data model + inventory movements + basic product/combo CRUD
+2. Server-side pricing + delivery charge calculation
+3. Guest checkout + stock reservation
+4. Razorpay integration (signature + webhooks) including edge cases
+5. COD flow + owner confirmation
+6. Order status page (secure token)
+7. Essential admin screens
+8. Bilingual support (English + Tamil)
+9. Acceptance tests from the plan
+
+## Definition of Done for Release 1
+
+All items in the Acceptance Tests section of the Project Plan must pass.

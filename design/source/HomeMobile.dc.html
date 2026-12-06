@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home, mobile English</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Tamil:wght@400;600;700&amp;display=swap">
+<style>body{margin:0}a{color:#A64B22}a:hover{color:#8A3D1B}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;min-height:100vh;max-width:480px;margin:0 auto;background:#F8F3EB;color:#1F2A30;font-family:Inter,'Noto Sans Tamil',sans-serif;font-size:16px;line-height:1.5">
+
+<header style="display:flex;align-items:center;gap:8px;padding:8px 16px;background:#0F3A47;color:#F8F3EB">
+<div style="flex:1;line-height:1.2"><div style="font-size:19px;font-weight:700">Kumari</div><div style="font-size:12px;letter-spacing:2px">FISH MARKET</div></div>
+<div style="display:flex;border:1px solid #F8F3EB;border-radius:12px;overflow:hidden">
+<button aria-pressed="true" style="min-width:44px;height:44px;border:0;background:#F8F3EB;color:#0F3A47;font:600 14px Inter,sans-serif">EN</button>
+<a href="HomeTamil.dc.html" lang="ta" style="display:flex;align-items:center;justify-content:center;min-width:58px;height:44px;color:#F8F3EB;font:600 14px 'Noto Sans Tamil',sans-serif;text-decoration:none">தமிழ்</a>
+</div>
+<button aria-label="{{ cartAria }}" style="position:relative;width:44px;height:44px;border:0;background:transparent;color:#F8F3EB;padding:10px">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="16.5" cy="19.5" r="1.5"/></svg>
+<sc-if value="{{ hasCart }}" hint-placeholder-val="{{ true }}"><span style="position:absolute;top:2px;right:0;min-width:18px;height:18px;border-radius:9px;background:#F8F3EB;color:#0F3A47;font:700 12px/18px Inter,sans-serif">{{ count }}</span></sc-if>
+</button>
+</header>
+
+<div id="area" style="padding:6px 16px;background:#FFFDF9;border-bottom:1px solid #E6DFD4">
+<div style="display:flex;align-items:center;gap:12px">
+<div style="flex:1;min-width:0;font-size:14px;line-height:1.5"><div>Selected Kanyakumari areas</div><div style="font-weight:600;color:#0F3A47">Order before [time], get it [day]</div></div>
+<button aria-expanded="{{ open }}" onClick="{{ toggleArea }}" style="min-height:44px;padding:0;border:0;background:transparent;color:#A64B22;font:600 14px Inter,sans-serif;text-decoration:underline;white-space:nowrap">Check area</button>
+</div>
+<sc-if value="{{ open }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:8px;padding:12px 0 8px">
+<label for="pin" style="font-size:14px;font-weight:600">Delivery PIN code</label>
+<div style="display:flex;gap:8px"><input id="pin" type="tel" value="{{ pin }}" onChange="{{ onPin }}" placeholder="6 digits" style="flex:1;min-width:0;height:48px;box-sizing:border-box;padding:0 12px;border:1px solid #5A6A72;border-radius:10px;background:#FFFFFF;color:#1F2A30;font:400 16px Inter,sans-serif"><button onClick="{{ check }}" style="min-height:48px;padding:0 20px;border:0;border-radius:12px;background:#0F3A47;color:#F8F3EB;font:600 16px Inter,sans-serif">Check</button></div>
+<div aria-live="polite" style="display:flex;flex-direction:column;gap:8px;font-size:14px">
+<sc-if value="{{ isError }}" hint-placeholder-val="{{ false }}"><div style="color:#8A3D1B;font-weight:600">Enter all 6 digits of your PIN code.</div></sc-if>
+<sc-if value="{{ isLocality }}" hint-placeholder-val="{{ false }}"><div style="font-weight:600">Choose your locality</div><div style="display:flex;flex-wrap:wrap;gap:8px"><button onClick="{{ pickLoc1 }}" style="min-height:44px;padding:0 16px;border:1px solid #5A6A72;border-radius:10px;background:#FFFDF9;color:#1F2A30;font:600 14px Inter,sans-serif">[Locality 1]</button><button onClick="{{ pickLoc2 }}" style="min-height:44px;padding:0 16px;border:1px solid #5A6A72;border-radius:10px;background:#FFFDF9;color:#1F2A30;font:600 14px Inter,sans-serif">[Locality 2]</button></div></sc-if>
+<sc-if value="{{ isServed }}" hint-placeholder-val="{{ false }}"><div style="padding:12px;border:1px solid #0F3A47;border-radius:10px"><div style="font-weight:700;color:#0F3A47">We deliver to {{ locality }}</div><div>Delivery charge ₹XX. Free above ₹XXX.</div></div></sc-if>
+<sc-if value="{{ isNone }}" hint-placeholder-val="{{ false }}"><div style="font-weight:600">We don't deliver to this PIN code yet.</div><button style="min-height:48px;border:0;border-radius:12px;background:#25D366;color:#0F3A47;font:600 16px Inter,sans-serif">Ask on WhatsApp</button></sc-if>
+</div>
+</div>
+</sc-if>
+</div>
+
+<section style="display:flex;gap:12px;margin:12px 16px 0;padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<div style="flex:1;display:flex;flex-direction:column;gap:6px">
+<h1 style="margin:0;font-size:22px;line-height:1.25;color:#0F3A47;text-wrap:balance">A Taste of Our Coast</h1>
+<p style="margin:0;font-size:14px;color:#5A6A72">Karuvadu and Fish Oorugai, delivered to your home.</p>
+<a href="#bestsellers" style="display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:12px;background:#A64B22;color:#FFFFFF;font-weight:600;text-decoration:none">Shop now</a>
+</div>
+<div role="img" aria-label="Photo placeholder: karuvadu and oorugai" style="width:112px;flex:none;border-radius:12px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:14px">Photo</div>
+</section>
+
+<nav aria-label="Categories" style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:12px;padding:12px 16px 0">
+<a href="#bestsellers" style="display:flex;align-items:center;gap:8px;min-height:64px;padding:8px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9;color:#1F2A30;text-decoration:none"><div aria-hidden="true" style="width:36px;height:36px;flex:none;border-radius:10px;background:#E6DFD4"></div><div style="line-height:1.35"><div style="font-size:14px;font-weight:600">Karuvadu</div><div lang="ta" style="font-size:14px;color:#5A6A72">கருவாடு</div></div></a>
+<a href="#bestsellers" style="display:flex;align-items:center;gap:8px;min-height:64px;padding:8px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9;color:#1F2A30;text-decoration:none"><div aria-hidden="true" style="width:36px;height:36px;flex:none;border-radius:10px;background:#E6DFD4"></div><div style="line-height:1.35"><div style="font-size:14px;font-weight:600">Fish Oorugai</div><div lang="ta" style="font-size:14px;color:#5A6A72">மீன் ஊறுகாய்</div></div></a>
+</nav>
+
+<section id="bestsellers" style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:12px;padding:16px">
+<div style="grid-column:1/-1"><h2 style="margin:0;font-size:22px">Our products</h2><div style="font-size:14px;color:#5A6A72">Sample products, labels and prices</div></div>
+<sc-for list="{{ products }}" as="p" hint-placeholder-count="4">
+<article style="display:flex;flex-direction:column;border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9">
+<a href="ProductMobile.dc.html" style="display:block;color:#1F2A30;text-decoration:none"><div role="img" aria-label="{{ p.alt }}" style="height:112px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:14px">Photo</div><div style="padding:8px 8px 0"><h3 style="margin:0;font-size:15px;line-height:1.35">{{ p.en }}</h3><div lang="ta" style="font-size:14px;color:#5A6A72">{{ p.ta }}</div><div style="font-size:14px;font-weight:600;color:#A64B22;text-decoration:underline">View details</div></div></a>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;padding:8px">
+<div style="display:flex;flex-wrap:wrap;gap:4px"><sc-for list="{{ p.labels }}" as="l" hint-placeholder-count="2"><span style="padding:2px 8px;border:1px solid #0F3A47;border-radius:999px;font-size:12px;color:#0F3A47">{{ l }}</span></sc-for></div>
+<div style="display:flex;gap:4px;margin-top:auto"><sc-for list="{{ p.sizes }}" as="s" hint-placeholder-count="3"><button aria-label="{{ s.aria }}" aria-pressed="{{ s.on }}" disabled="{{ s.off }}" onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button></sc-for></div>
+<div style="font-size:14px;color:#5A6A72"><strong style="font-size:16px;color:#1F2A30">₹XXX</strong> for {{ p.size }}</div>
+<sc-if value="{{ p.canAdd }}" hint-placeholder-val="{{ true }}"><button onClick="{{ p.add }}" style="min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 16px Inter,sans-serif">Add</button></sc-if>
+<sc-if value="{{ p.inCart }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;justify-content:space-between;height:48px;box-sizing:border-box;border:2px solid #A64B22;border-radius:12px"><button aria-label="Remove one" onClick="{{ p.dec }}" style="width:44px;height:44px;border:0;background:transparent;color:#A64B22;font:700 22px Inter,sans-serif">−</button><span aria-live="polite" style="font-weight:700">{{ p.qty }}</span><button aria-label="Add one more" onClick="{{ p.add }}" style="width:44px;height:44px;border:0;background:transparent;color:#A64B22;font:700 22px Inter,sans-serif">+</button></div></sc-if>
+<sc-if value="{{ p.out }}" hint-placeholder-val="{{ false }}"><button disabled="disabled" style="min-height:48px;border:1px solid #5A6A72;border-radius:12px;background:#E6DFD4;color:#1F2A30;font:600 14px Inter,sans-serif">Out of stock</button></sc-if>
+</div>
+</article>
+</sc-for>
+</section>
+
+<section style="display:flex;flex-direction:column;gap:16px;padding:16px">
+<div><h2 style="margin:0;font-size:22px">Ready-made combos</h2><div style="font-size:14px;color:#5A6A72">Sample prices, to be confirmed</div></div>
+<sc-for list="{{ combos }}" as="c" hint-placeholder-count="3">
+<article style="display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<div style="display:flex;gap:12px"><div role="img" aria-label="Photo placeholder: combo" style="width:88px;height:88px;flex:none;border-radius:12px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:12px">Photo</div><div style="flex:1;min-width:0"><h3 style="margin:0;font-size:17px">{{ c.name }}</h3><div style="font-size:14px;color:#5A6A72">{{ c.items }}</div><div style="display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px"><strong>₹XXX</strong><sc-if value="{{ c.saves }}" hint-placeholder-val="{{ true }}"><s aria-label="Price if bought separately" style="font-size:14px;color:#5A6A72">₹XXX</s><span style="font-size:14px;font-weight:700;color:#0F3A47">You save ₹XX</span></sc-if></div></div></div>
+<sc-if value="{{ c.canAdd }}" hint-placeholder-val="{{ true }}"><button onClick="{{ c.add }}" style="min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 16px Inter,sans-serif">Add</button></sc-if>
+<sc-if value="{{ c.inCart }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;justify-content:space-between;height:48px;box-sizing:border-box;border:2px solid #A64B22;border-radius:12px"><button aria-label="Remove one" onClick="{{ c.dec }}" style="width:64px;height:44px;border:0;background:transparent;color:#A64B22;font:700 22px Inter,sans-serif">−</button><span aria-live="polite" style="font-weight:700">{{ c.qty }}</span><button aria-label="Add one more" onClick="{{ c.add }}" style="width:64px;height:44px;border:0;background:transparent;color:#A64B22;font:700 22px Inter,sans-serif">+</button></div></sc-if>
+<sc-if value="{{ c.out }}" hint-placeholder-val="{{ false }}"><div style="font-size:14px;font-weight:600">{{ c.note }}</div><button disabled="disabled" style="min-height:48px;border:1px solid #5A6A72;border-radius:12px;background:#E6DFD4;color:#1F2A30;font:600 14px Inter,sans-serif">Out of stock</button></sc-if>
+</article>
+</sc-for>
+</section>
+
+<section style="margin:16px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9"><h2 style="margin:0;font-size:18px">How we pack</h2><ol style="margin:8px 0 0;padding-left:20px;color:#5A6A72"><li>[How it is cleaned and prepared]</li><li>[How it is sealed and labelled]</li><li>[How it is carried to your home]</li></ol></section>
+
+<section id="delivery" style="display:flex;flex-direction:column;gap:12px;margin:0 16px 16px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">Delivery charges</h2>
+<div style="color:#5A6A72">Free delivery above ₹XXX (placeholder)</div>
+<a href="#area" onClick="{{ openArea }}" style="display:flex;align-items:center;justify-content:center;min-height:48px;box-sizing:border-box;border:1px solid #0F3A47;border-radius:12px;color:#0F3A47;font-weight:600;text-decoration:none">Check your area</a>
+<button style="min-height:48px;border:0;border-radius:12px;background:#25D366;color:#0F3A47;font:600 16px Inter,sans-serif">Ask on WhatsApp</button>
+</section>
+
+<footer style="flex:1;padding:24px 16px;background:#0F3A47;color:#F8F3EB">
+<div style="font-size:18px;font-weight:700">Kumari Fish Market</div>
+<div style="margin-top:8px;font-size:14px"><div>[Business address]</div><div>Phone: [phone number]</div><div>Order hours: [days and times]</div></div>
+<nav aria-label="Footer" style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));column-gap:16px;margin-top:8px"><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">About</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">Contact</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">FAQ</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">Delivery policy</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">Refund policy</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">Privacy</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">Terms</a></nav>
+<div style="margin-top:12px;font-size:14px">FSSAI Lic. No. [placeholder]</div>
+</footer>
+
+<sc-if value="{{ hasCart }}" hint-placeholder-val="{{ true }}">
+<div style="position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#FFFDF9;border-top:1px solid #E6DFD4;box-shadow:0 -4px 16px rgba(15,58,71,0.14)">
+<div style="flex:1;min-width:0;line-height:1.4"><div style="font-weight:700">{{ countLabel }} · ₹XXX</div><sc-if value="{{ notFree }}" hint-placeholder-val="{{ true }}"><div style="font-size:14px;color:#5A6A72">₹XX more for free delivery</div></sc-if><sc-if value="{{ isFree }}" hint-placeholder-val="{{ false }}"><div style="font-size:14px;font-weight:600;color:#0F3A47">You get free delivery</div></sc-if><div aria-hidden="true" style="height:6px;margin-top:4px;border-radius:3px;background:#E6DFD4;overflow:hidden"><div style="{{ barStyle }}"></div></div></div>
+<button style="min-height:48px;padding:0 16px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 16px Inter,sans-serif;white-space:nowrap">View cart</button>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2920}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const picked = s.picked || {};
+const cart = s.cart || { 'k1-0': 1 };
+const step = s.step || 'idle';
+const change = (key, by) => () => {
+const next = { ...cart, [key]: Math.max(0, (cart[key] || 0) + by) };
+this.setState({ cart: next });
+};
+const base = 'flex:1;min-width:0;height:44px;padding:0;border-radius:10px;font:600 13px Inter,sans-serif;';
+const make = (id, en, ta, labels, sizes, soldOut) => {
+const out = soldOut.length === sizes.length;
+const first = sizes.findIndex((x, i) => !soldOut.includes(i));
+const sel = picked[id] === undefined ? Math.max(0, first) : picked[id];
+const key = id + '-' + sel;
+const qty = cart[key] || 0;
+return {
+alt: 'Photo placeholder: ' + en, en, ta, labels, out,
+size: sizes[sel], qty, canAdd: !out && qty === 0, inCart: !out && qty > 0,
+add: change(key, 1), dec: change(key, -1),
+sizes: sizes.map((label, i) => {
+const off = soldOut.includes(i);
+const on = !off && i === sel;
+const style = base + (off ? 'border:1px dashed #5A6A72;background:#F8F3EB;color:#5A6A72;text-decoration:line-through' : on ? 'border:1px solid #0F3A47;box-shadow:inset 0 0 0 1px #0F3A47;background:#FFFDF9;color:#1F2A30' : 'border:1px solid #5A6A72;background:#FFFDF9;color:#1F2A30');
+return { label, on, off, aria: off ? label + ', sold out' : label, style, pick: () => this.setState({ picked: { ...picked, [id]: i } }) };
+})
+};
+};
+const combo = (id, name, items, saves, note) => {
+const qty = cart[id] || 0;
+const out = !!note;
+return { name, items, saves: saves && !out, out, note, qty, canAdd: !out && qty === 0, inCart: !out && qty > 0, add: change(id, 1), dec: change(id, -1) };
+};
+const count = Object.values(cart).reduce((a, b) => a + b, 0);
+const free = count >= 3;
+const pin = s.pin || '';
+return {
+open: !!s.open,
+toggleArea: () => this.setState({ open: !s.open }),
+openArea: () => this.setState({ open: true }),
+pin,
+onPin: (e) => this.setState({ pin: e.target.value.replace(/\D/g, '').slice(0, 6), step: 'idle' }),
+check: () => this.setState({ step: pin.length < 6 ? 'error' : pin === '123456' ? 'locality' : 'none' }),
+isError: step === 'error', isLocality: step === 'locality', isServed: step === 'served', isNone: step === 'none',
+locality: s.locality || '[Locality 1]',
+pickLoc1: () => this.setState({ step: 'served', locality: '[Locality 1]' }),
+pickLoc2: () => this.setState({ step: 'served', locality: '[Locality 2]' }),
+count, hasCart: count > 0,
+cartAria: 'Cart, ' + count + (count === 1 ? ' item' : ' items'),
+countLabel: count + (count === 1 ? ' item' : ' items'),
+isFree: free, notFree: !free,
+barStyle: 'height:6px;background:#0F3A47;width:' + (free ? 100 : count * 33) + '%',
+products: [
+make('k1', 'Karuvadu product 1', 'கருவாடு 1', ['Cleaned', 'Salt: [level]'], ['100g', '250g', '500g'], [2]),
+make('o1', 'Oorugai product 1', 'ஊறுகாய் 1', ['Spice: [level]'], ['250g', '500g'], []),
+make('k2', 'Karuvadu product 2', 'கருவாடு 2', ['Salt: [level]'], ['100g', '250g', '500g'], [0, 1, 2]),
+make('o2', 'Oorugai product 2', 'ஊறுகாய் 2', ['Spice: [level]'], ['250g', '500g'], [])
+],
+combos: [
+combo('c1', 'Combo 1', 'Karuvadu product 1 (250g) + Oorugai product 1 (250g)', true, ''),
+combo('c2', 'Combo 2', 'Oorugai product 1 (250g) + Oorugai product 2 (250g)', false, ''),
+combo('c3', 'Combo 3', 'Karuvadu products 1 and 2 (100g each) + Oorugai product 1 (250g)', false, 'Karuvadu product 2 is sold out.')
+]
+};
+}
+}
+</script>
+</body>
+</html>

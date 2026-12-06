@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<title>Home, mobile Tamil</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Tamil:wght@400;600;700&amp;display=swap">
+<style>body{margin:0}a{color:#A64B22}a:hover{color:#8A3D1B}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;min-height:100vh;max-width:480px;margin:0 auto;background:#F8F3EB;color:#1F2A30;font-family:'Noto Sans Tamil',Inter,sans-serif;font-size:16px;line-height:1.6">
+
+<header style="display:flex;align-items:center;gap:8px;padding:8px 16px;background:#0F3A47;color:#F8F3EB">
+<div lang="en" style="flex:1;line-height:1.2;font-family:Inter,sans-serif"><div style="font-size:19px;font-weight:700">Kumari</div><div style="font-size:12px;letter-spacing:2px">FISH MARKET</div></div>
+<div style="display:flex;border:1px solid #F8F3EB;border-radius:12px;overflow:hidden">
+<a href="HomeMobile.dc.html" lang="en" style="display:flex;align-items:center;justify-content:center;min-width:44px;height:44px;color:#F8F3EB;font:600 14px Inter,sans-serif;text-decoration:none">EN</a>
+<button aria-pressed="true" style="min-width:58px;height:44px;border:0;background:#F8F3EB;color:#0F3A47;font:600 14px 'Noto Sans Tamil',sans-serif">தமிழ்</button>
+</div>
+<button aria-label="{{ cartAria }}" style="position:relative;width:44px;height:44px;border:0;background:transparent;color:#F8F3EB;padding:10px">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="16.5" cy="19.5" r="1.5"/></svg>
+<sc-if value="{{ hasCart }}" hint-placeholder-val="{{ true }}"><span style="position:absolute;top:2px;right:0;min-width:18px;height:18px;border-radius:9px;background:#F8F3EB;color:#0F3A47;font:700 12px/18px Inter,sans-serif">{{ count }}</span></sc-if>
+</button>
+</header>
+
+<div id="area" style="padding:6px 16px;background:#FFFDF9;border-bottom:1px solid #E6DFD4">
+<div style="display:flex;align-items:center;gap:12px">
+<div style="flex:1;min-width:0;font-size:14px;line-height:1.6"><div>குறிப்பிட்ட குமரிப் பகுதிகள்</div><div style="font-weight:600;color:#0F3A47">[நேரம்]-க்குள் ஆர்டர், [நாள்] டெலிவரி</div></div>
+<button aria-expanded="{{ open }}" onClick="{{ toggleArea }}" style="min-height:44px;padding:0;border:0;background:transparent;color:#A64B22;font:600 14px 'Noto Sans Tamil',sans-serif;text-decoration:underline;white-space:nowrap">பகுதி பார்</button>
+</div>
+<sc-if value="{{ open }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:8px;padding:12px 0 8px">
+<label for="pin" style="font-size:14px;font-weight:600">டெலிவரி பின் குறியீடு</label>
+<div style="display:flex;gap:8px"><input id="pin" type="tel" value="{{ pin }}" onChange="{{ onPin }}" placeholder="6 இலக்கங்கள்" style="flex:1;min-width:0;height:48px;box-sizing:border-box;padding:0 12px;border:1px solid #5A6A72;border-radius:10px;background:#FFFFFF;color:#1F2A30;font:400 16px Inter,'Noto Sans Tamil',sans-serif"><button onClick="{{ check }}" style="min-height:48px;padding:0 20px;border:0;border-radius:12px;background:#0F3A47;color:#F8F3EB;font:600 15px 'Noto Sans Tamil',sans-serif">சரிபார்</button></div>
+<div aria-live="polite" style="display:flex;flex-direction:column;gap:8px;font-size:14px">
+<sc-if value="{{ isError }}" hint-placeholder-val="{{ false }}"><div style="color:#8A3D1B;font-weight:600">பின் குறியீட்டின் 6 இலக்கங்களையும் உள்ளிடவும்.</div></sc-if>
+<sc-if value="{{ isLocality }}" hint-placeholder-val="{{ false }}"><div style="font-weight:600">உங்கள் ஊரைத் தேர்ந்தெடுக்கவும்</div><div style="display:flex;flex-wrap:wrap;gap:8px"><button onClick="{{ pickLoc1 }}" style="min-height:44px;padding:0 16px;border:1px solid #5A6A72;border-radius:10px;background:#FFFDF9;color:#1F2A30;font:600 14px 'Noto Sans Tamil',sans-serif">[ஊர் 1]</button><button onClick="{{ pickLoc2 }}" style="min-height:44px;padding:0 16px;border:1px solid #5A6A72;border-radius:10px;background:#FFFDF9;color:#1F2A30;font:600 14px 'Noto Sans Tamil',sans-serif">[ஊர் 2]</button></div></sc-if>
+<sc-if value="{{ isServed }}" hint-placeholder-val="{{ false }}"><div style="padding:12px;border:1px solid #0F3A47;border-radius:10px"><div style="font-weight:700;color:#0F3A47">{{ locality }}: டெலிவரி உள்ளது</div><div>டெலிவரி கட்டணம் ₹XX. ₹XXX-க்கு மேல் இலவசம்.</div></div></sc-if>
+<sc-if value="{{ isNone }}" hint-placeholder-val="{{ false }}"><div style="font-weight:600">இந்தப் பின் குறியீட்டுக்கு இன்னும் டெலிவரி இல்லை.</div><button style="min-height:48px;border:0;border-radius:12px;background:#25D366;color:#0F3A47;font:600 15px 'Noto Sans Tamil',sans-serif">வாட்ஸ்அப்பில் கேளுங்கள்</button></sc-if>
+</div>
+</div>
+</sc-if>
+</div>
+
+<section style="display:flex;gap:12px;margin:12px 16px 0;padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+<h1 style="margin:0;font-size:20px;line-height:1.45;color:#0F3A47;text-wrap:balance">எங்கள் கடற்கரையின் சுவை</h1>
+<p style="margin:0;font-size:14px;color:#5A6A72">கருவாடு, மீன் ஊறுகாய் உங்கள் வீட்டிற்கே.</p>
+<a href="#bestsellers" style="display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:4px 12px;border-radius:12px;background:#A64B22;color:#FFFFFF;font-weight:600;font-size:15px;text-decoration:none">இப்போது வாங்குங்கள்</a>
+</div>
+<div role="img" aria-label="புகைப்பட இடம்" style="width:96px;flex:none;border-radius:12px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:14px">படம்</div>
+</section>
+
+<nav aria-label="வகைகள்" style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:12px;padding:12px 16px 0">
+<a href="#bestsellers" style="display:flex;align-items:center;gap:8px;min-height:64px;padding:8px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9;color:#1F2A30;text-decoration:none"><div aria-hidden="true" style="width:36px;height:36px;flex:none;border-radius:10px;background:#E6DFD4"></div><div style="line-height:1.45"><div style="font-size:14px;font-weight:600">கருவாடு</div><div lang="en" style="font-size:14px;color:#5A6A72">Karuvadu</div></div></a>
+<a href="#bestsellers" style="display:flex;align-items:center;gap:8px;min-height:64px;padding:8px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9;color:#1F2A30;text-decoration:none"><div aria-hidden="true" style="width:36px;height:36px;flex:none;border-radius:10px;background:#E6DFD4"></div><div style="line-height:1.45"><div style="font-size:14px;font-weight:600">மீன் ஊறுகாய்</div><div lang="en" style="font-size:14px;color:#5A6A72">Fish Oorugai</div></div></a>
+</nav>
+
+<section id="bestsellers" style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:12px;padding:16px">
+<div style="grid-column:1/-1"><h2 style="margin:0;font-size:20px">எங்கள் பொருட்கள்</h2><div style="font-size:14px;color:#5A6A72">மாதிரிப் பொருட்கள் மற்றும் விலைகள்</div></div>
+<sc-for list="{{ products }}" as="p" hint-placeholder-count="4">
+<article style="display:flex;flex-direction:column;border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9">
+<a href="ProductTamil.dc.html" style="display:block;color:#1F2A30;text-decoration:none"><div role="img" aria-label="{{ p.alt }}" style="height:112px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:14px">படம்</div><div style="padding:8px 8px 0"><h3 style="margin:0;font-size:15px;line-height:1.5">{{ p.ta }}</h3><div lang="en" style="font-size:14px;line-height:1.45;color:#5A6A72">{{ p.en }}</div><div style="font-size:14px;font-weight:600;color:#A64B22;text-decoration:underline">விவரங்கள்</div></div></a>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;padding:8px">
+<div style="display:flex;flex-wrap:wrap;gap:4px"><sc-for list="{{ p.labels }}" as="l" hint-placeholder-count="2"><span style="padding:1px 8px;border:1px solid #0F3A47;border-radius:999px;font-size:12px;color:#0F3A47">{{ l }}</span></sc-for></div>
+<div style="display:flex;gap:4px;margin-top:auto"><sc-for list="{{ p.sizes }}" as="s" hint-placeholder-count="3"><button aria-label="{{ s.aria }}" aria-pressed="{{ s.on }}" disabled="{{ s.off }}" onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button></sc-for></div>
+<div style="font-size:14px;color:#5A6A72"><strong style="font-size:16px;color:#1F2A30">₹XXX</strong> · {{ p.size }}</div>
+<sc-if value="{{ p.canAdd }}" hint-placeholder-val="{{ true }}"><button onClick="{{ p.add }}" style="min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 15px 'Noto Sans Tamil',sans-serif">சேர்</button></sc-if>
+<sc-if value="{{ p.inCart }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;justify-content:space-between;height:48px;box-sizing:border-box;border:2px solid #A64B22;border-radius:12px"><button aria-label="ஒன்றைக் குறை" onClick="{{ p.dec }}" style="width:44px;height:44px;border:0;background:transparent;color:#A64B22;font:700 22px Inter,sans-serif">−</button><span aria-live="polite" style="font-weight:700">{{ p.qty }}</span><button aria-label="இன்னொன்று சேர்" onClick="{{ p.add }}" style="width:44px;height:44px;border:0;background:transparent;color:#A64B22;font:700 22px Inter,sans-serif">+</button></div></sc-if>
+<sc-if value="{{ p.out }}" hint-placeholder-val="{{ false }}"><button disabled="disabled" style="min-height:48px;border:1px solid #5A6A72;border-radius:12px;background:#E6DFD4;color:#1F2A30;font:600 14px 'Noto Sans Tamil',sans-serif">இருப்பு இல்லை</button></sc-if>
+</div>
+</article>
+</sc-for>
+</section>
+
+<section style="display:flex;flex-direction:column;gap:16px;padding:16px">
+<div><h2 style="margin:0;font-size:20px">தயார் காம்போக்கள்</h2><div style="font-size:14px;color:#5A6A72">மாதிரி விலைகள், பின்னர் உறுதி செய்யப்படும்</div></div>
+<sc-for list="{{ combos }}" as="c" hint-placeholder-count="3">
+<article style="display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<div style="display:flex;gap:12px"><div role="img" aria-label="காம்போ படம்" style="width:88px;height:88px;flex:none;border-radius:12px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:12px">படம்</div><div style="flex:1;min-width:0"><h3 style="margin:0;font-size:17px">{{ c.name }}</h3><div style="font-size:14px;color:#5A6A72">{{ c.items }}</div><div style="display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px"><strong>₹XXX</strong><sc-if value="{{ c.saves }}" hint-placeholder-val="{{ true }}"><s aria-label="தனியாக வாங்கினால் விலை" style="font-size:14px;color:#5A6A72">₹XXX</s><span style="font-size:14px;font-weight:700;color:#0F3A47">₹XX சேமிப்பு</span></sc-if></div></div></div>
+<sc-if value="{{ c.canAdd }}" hint-placeholder-val="{{ true }}"><button onClick="{{ c.add }}" style="min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 15px 'Noto Sans Tamil',sans-serif">சேர்</button></sc-if>
+<sc-if value="{{ c.inCart }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;justify-content:space-between;height:48px;box-sizing:border-box;border:2px solid #A64B22;border-radius:12px"><button aria-label="ஒன்றைக் குறை" onClick="{{ c.dec }}" style="width:64px;height:44px;border:0;background:transparent;color:#A64B22;font:700 22px Inter,sans-serif">−</button><span aria-live="polite" style="font-weight:700">{{ c.qty }}</span><button aria-label="இன்னொன்று சேர்" onClick="{{ c.add }}" style="width:64px;height:44px;border:0;background:transparent;color:#A64B22;font:700 22px Inter,sans-serif">+</button></div></sc-if>
+<sc-if value="{{ c.out }}" hint-placeholder-val="{{ false }}"><div style="font-size:14px;font-weight:600">{{ c.note }}</div><button disabled="disabled" style="min-height:48px;border:1px solid #5A6A72;border-radius:12px;background:#E6DFD4;color:#1F2A30;font:600 14px 'Noto Sans Tamil',sans-serif">இருப்பு இல்லை</button></sc-if>
+</article>
+</sc-for>
+</section>
+
+<section style="margin:16px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9"><h2 style="margin:0;font-size:18px">எங்கள் பேக்கிங் முறை</h2><ol style="margin:8px 0 0;padding-left:20px;color:#5A6A72"><li>[சுத்தம் செய்து தயாரிக்கும் முறை]</li><li>[மூடி லேபிள் ஒட்டும் முறை]</li><li>[வீட்டிற்குக் கொண்டு வரும் முறை]</li></ol></section>
+
+<section id="delivery" style="display:flex;flex-direction:column;gap:12px;margin:0 16px 16px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">டெலிவரி கட்டணம்</h2>
+<div style="color:#5A6A72">₹XXX-க்கு மேல் இலவச டெலிவரி (மாதிரி)</div>
+<a href="#area" onClick="{{ openArea }}" style="display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;box-sizing:border-box;border:1px solid #0F3A47;border-radius:12px;color:#0F3A47;font-weight:600;font-size:15px;text-decoration:none">உங்கள் பகுதியைச் சரிபார்க்க</a>
+<button style="min-height:48px;border:0;border-radius:12px;background:#25D366;color:#0F3A47;font:600 15px 'Noto Sans Tamil',sans-serif">வாட்ஸ்அப்பில் கேளுங்கள்</button>
+</section>
+
+<footer style="flex:1;padding:24px 16px;background:#0F3A47;color:#F8F3EB">
+<div lang="en" style="font-size:18px;font-weight:700;font-family:Inter,sans-serif">Kumari Fish Market</div>
+<div style="margin-top:8px;font-size:14px"><div>[வணிக முகவரி]</div><div>தொலைபேசி: [எண்]</div><div>ஆர்டர் நேரம்: [நாட்கள், நேரம்]</div></div>
+<nav aria-label="அடிக்குறிப்பு" style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));column-gap:16px;margin-top:8px;font-size:14px"><a href="#delivery" style="display:flex;align-items:center;min-height:48px;color:#F8F3EB">எங்களைப் பற்றி</a><a href="#delivery" style="display:flex;align-items:center;min-height:48px;color:#F8F3EB">தொடர்புக்கு</a><a href="#delivery" style="display:flex;align-items:center;min-height:48px;color:#F8F3EB">கேள்விகள்</a><a href="#delivery" style="display:flex;align-items:center;min-height:48px;color:#F8F3EB">டெலிவரி கொள்கை</a><a href="#delivery" style="display:flex;align-items:center;min-height:48px;color:#F8F3EB">பணம் திரும்பப்பெறும் கொள்கை</a><a href="#delivery" style="display:flex;align-items:center;min-height:48px;color:#F8F3EB">தனியுரிமை</a><a href="#delivery" style="display:flex;align-items:center;min-height:48px;color:#F8F3EB">விதிமுறைகள்</a></nav>
+<div style="margin-top:12px;font-size:14px">FSSAI உரிம எண் [placeholder]</div>
+</footer>
+
+<sc-if value="{{ hasCart }}" hint-placeholder-val="{{ true }}">
+<div style="position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#FFFDF9;border-top:1px solid #E6DFD4;box-shadow:0 -4px 16px rgba(15,58,71,0.14)">
+<div style="flex:1;min-width:0;line-height:1.5"><div style="font-weight:700">{{ countLabel }} · ₹XXX</div><sc-if value="{{ notFree }}" hint-placeholder-val="{{ true }}"><div style="font-size:14px;color:#5A6A72">இலவச டெலிவரிக்கு இன்னும் ₹XX</div></sc-if><sc-if value="{{ isFree }}" hint-placeholder-val="{{ false }}"><div style="font-size:14px;font-weight:600;color:#0F3A47">இலவச டெலிவரி கிடைக்கும்</div></sc-if><div aria-hidden="true" style="height:6px;margin-top:4px;border-radius:3px;background:#E6DFD4;overflow:hidden"><div style="{{ barStyle }}"></div></div></div>
+<button style="min-height:48px;padding:0 12px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 15px 'Noto Sans Tamil',sans-serif;white-space:nowrap">கார்ட் பார்</button>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":3100}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const picked = s.picked || {};
+const cart = s.cart || { 'k1-0': 1 };
+const step = s.step || 'idle';
+const change = (key, by) => () => {
+const next = { ...cart, [key]: Math.max(0, (cart[key] || 0) + by) };
+this.setState({ cart: next });
+};
+const base = 'flex:1;min-width:0;height:44px;padding:0;border-radius:10px;font:600 13px Inter,sans-serif;';
+const make = (id, en, ta, labels, sizes, soldOut) => {
+const out = soldOut.length === sizes.length;
+const first = sizes.findIndex((x, i) => !soldOut.includes(i));
+const sel = picked[id] === undefined ? Math.max(0, first) : picked[id];
+const key = id + '-' + sel;
+const qty = cart[key] || 0;
+return {
+alt: ta + ' படம்', en, ta, labels, out,
+size: sizes[sel], qty, canAdd: !out && qty === 0, inCart: !out && qty > 0,
+add: change(key, 1), dec: change(key, -1),
+sizes: sizes.map((label, i) => {
+const off = soldOut.includes(i);
+const on = !off && i === sel;
+const style = base + (off ? 'border:1px dashed #5A6A72;background:#F8F3EB;color:#5A6A72;text-decoration:line-through' : on ? 'border:1px solid #0F3A47;box-shadow:inset 0 0 0 1px #0F3A47;background:#FFFDF9;color:#1F2A30' : 'border:1px solid #5A6A72;background:#FFFDF9;color:#1F2A30');
+return { label, on, off, aria: off ? label + ', இருப்பு இல்லை' : label, style, pick: () => this.setState({ picked: { ...picked, [id]: i } }) };
+})
+};
+};
+const combo = (id, name, items, saves, note) => {
+const qty = cart[id] || 0;
+const out = !!note;
+return { name, items, saves: saves && !out, out, note, qty, canAdd: !out && qty === 0, inCart: !out && qty > 0, add: change(id, 1), dec: change(id, -1) };
+};
+const count = Object.values(cart).reduce((a, b) => a + b, 0);
+const free = count >= 3;
+const pin = s.pin || '';
+const countLabel = count + (count === 1 ? ' பொருள்' : ' பொருட்கள்');
+return {
+open: !!s.open,
+toggleArea: () => this.setState({ open: !s.open }),
+openArea: () => this.setState({ open: true }),
+pin,
+onPin: (e) => this.setState({ pin: e.target.value.replace(/\D/g, '').slice(0, 6), step: 'idle' }),
+check: () => this.setState({ step: pin.length < 6 ? 'error' : pin === '123456' ? 'locality' : 'none' }),
+isError: step === 'error', isLocality: step === 'locality', isServed: step === 'served', isNone: step === 'none',
+locality: s.locality || '[ஊர் 1]',
+pickLoc1: () => this.setState({ step: 'served', locality: '[ஊர் 1]' }),
+pickLoc2: () => this.setState({ step: 'served', locality: '[ஊர் 2]' }),
+count, hasCart: count > 0,
+cartAria: 'கார்ட், ' + countLabel,
+countLabel,
+isFree: free, notFree: !free,
+barStyle: 'height:6px;background:#0F3A47;width:' + (free ? 100 : count * 33) + '%',
+products: [
+make('k1', 'Karuvadu product 1', 'கருவாடு 1', ['சுத்தம் செய்தது', 'உப்பு: [அளவு]'], ['100g', '250g', '500g'], [2]),
+make('o1', 'Oorugai product 1', 'ஊறுகாய் 1', ['காரம்: [அளவு]'], ['250g', '500g'], []),
+make('k2', 'Karuvadu product 2', 'கருவாடு 2', ['உப்பு: [அளவு]'], ['100g', '250g', '500g'], [0, 1, 2]),
+make('o2', 'Oorugai product 2', 'ஊறுகாய் 2', ['காரம்: [அளவு]'], ['250g', '500g'], [])
+],
+combos: [
+combo('c1', 'காம்போ 1', 'கருவாடு 1 (250g) + ஊறுகாய் 1 (250g)', true, ''),
+combo('c2', 'காம்போ 2', 'ஊறுகாய் 1 (250g) + ஊறுகாய் 2 (250g)', false, ''),
+combo('c3', 'காம்போ 3', 'கருவாடு 1, கருவாடு 2 (தலா 100g) + ஊறுகாய் 1 (250g)', false, 'கருவாடு 2 இருப்பு இல்லை.')
+]
+};
+}
+}
+</script>
+</body>
+</html>
