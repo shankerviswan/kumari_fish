@@ -65,6 +65,9 @@ export async function transitionOrder(
     await moveComponents(client, order.id, "confirm", "order confirmed", input.actor);
   }
   if (input.to === "Confirmed" && order.status === "PendingPayment") {
+    if (order.channel === "online" && order.payment_status !== "Paid") {
+      throw new DomainError("PAYMENT", "An online order is confirmed only after a verified capture.");
+    }
     await moveComponents(client, order.id, "confirm", "order confirmed", input.actor);
   }
   if (input.to === "Confirmed" && order.status === "Cancelled") {
@@ -75,11 +78,13 @@ export async function transitionOrder(
     await refreshDeliveredLink(client, order.id, now);
   }
   const paymentStatus =
-    input.to === "Cancelled" && order.channel === "online" && order.payment_status === "Pending"
-      ? "Failed"
-      : input.to === "Delivered" && order.channel === "cod"
-        ? "Paid"
-        : order.payment_status;
+    input.to === "Cancelled" && order.needs_review
+      ? order.payment_status
+      : input.to === "Cancelled" && order.channel === "online" && order.payment_status === "Pending"
+        ? "Failed"
+        : input.to === "Delivered" && order.channel === "cod"
+          ? "Paid"
+          : order.payment_status;
   await client.query(
     `UPDATE orders
      SET status = $2, payment_status = $3,

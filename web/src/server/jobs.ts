@@ -9,7 +9,6 @@ export async function releaseExpiredOnlineHolds(now = new Date()): Promise<numbe
        WHERE status = 'PendingPayment'
          AND hold_kind = 'online'
          AND hold_until <= $1
-         AND needs_review = false
        ORDER BY id
        FOR UPDATE`,
       [now],

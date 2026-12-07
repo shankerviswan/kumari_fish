@@ -1,5 +1,8 @@
+import "./testEnv";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { getPayload, type Payload } from "payload";
+import config from "../../src/payload.config";
 import { PATCH } from "../../src/app/api/orders/[id]/route";
 import { POST as transitionPost } from "../../src/app/api/orders/transitions/route";
 import { closePool, getPool, withTx } from "../../src/server/db";
@@ -15,9 +18,11 @@ import { transitionOrder } from "../../src/server/transitions";
 import { resetAndSeed } from "./seed";
 
 const secret = "poc-webhook-secret";
+let payloadApp: Payload | undefined;
 
 after(async () => {
   await closePool();
+  if (payloadApp) await payloadApp.destroy();
 });
 
 test("reset guard rejects kumari and kumari_poc", () => {
@@ -223,25 +228,67 @@ test("reconfirm reacquires stock at the frozen total", async () => {
   assert.equal(still.rows[0].needs_review, true);
 });
 
-test("a mismatched capture is not expired as a failed payment", async () => {
+test("an owner cannot confirm an online order before a verified capture", async () => {
   const ids = await resetAndSeed();
   await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
-  const created = await checkout(guest(ids, { phone: "9000000015", channel: "online" }));
+  const created = await checkout(guest(ids, { phone: "9000000016", channel: "online" }));
+  await attachGatewayOrder(created.orderId, "order_unpaid");
+  const headers = await ownerHeaders();
+  const rejected = await transitionPost(new Request("http://local/api/orders/transitions", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ orderId: created.orderId, to: "Confirmed" }),
+  }));
+  assert.equal(rejected.status, 409);
+  const pending = await getPool().query("SELECT status, payment_status FROM orders WHERE id = $1", [created.orderId]);
+  assert.equal(pending.rows[0].status, "PendingPayment");
+  assert.equal(pending.rows[0].payment_status, "Pending");
+  assert.equal((await stock(ids.nethili250)).reserved, 1);
+
+  const body = capture("evt_verified", "pay_verified", "order_unpaid", created.totalPaise);
+  const captured = await handleWebhook(body, webhookSignature(body, secret), secret);
+  assert.equal(captured.outcome, "confirmed");
+  const paid = await getPool().query("SELECT status, payment_status FROM orders WHERE id = $1", [created.orderId]);
+  assert.equal(paid.rows[0].status, "Confirmed");
+  assert.equal(paid.rows[0].payment_status, "Paid");
+  assert.equal((await stock(ids.nethili250)).committed, 1);
+});
+
+test("a mismatched capture releases the hold and keeps the review", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const created = await checkout(guest(ids, { phone: "9000000015", channel: "online", couponCode: "WELCOME10" }));
   await attachGatewayOrder(created.orderId, "order_mismatch");
   const body = capture("evt_mismatch", "pay_mismatch", "order_mismatch", created.totalPaise - 1);
   const result = await handleWebhook(body, webhookSignature(body, secret), secret);
   assert.equal(result.outcome, "mismatch");
   await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [created.orderId]);
   const released = await releaseExpiredOnlineHolds();
-  assert.equal(released, 0);
-  const row = await getPool().query(
-    "SELECT status, payment_status, needs_review FROM orders WHERE id = $1",
+  assert.equal(released, 1);
+  const row = await getPool().query<{
+    status: string;
+    payment_status: string;
+    needs_review: boolean;
+    review_reason: string;
+  }>(
+    "SELECT status, payment_status, needs_review, review_reason FROM orders WHERE id = $1",
     [created.orderId],
   );
-  assert.equal(row.rows[0].status, "PendingPayment");
+  assert.equal(row.rows[0].status, "Cancelled");
   assert.equal(row.rows[0].payment_status, "Pending");
   assert.equal(row.rows[0].needs_review, true);
-  assert.equal((await stock(ids.nethili250)).reserved, 1);
+  assert.match(row.rows[0].review_reason, /did not match the frozen total/);
+  assert.equal((await stock(ids.nethili250)).reserved, 0);
+  const held = await getPool().query(
+    "SELECT count(*)::int AS count FROM orders WHERE status <> 'Cancelled'",
+  );
+  assert.equal(Number(held.rows[0].count), 0);
+  const event = await getPool().query("SELECT event_id FROM webhook_events WHERE event_id = 'evt_mismatch'");
+  assert.equal(event.rowCount, 1);
+  const effect = await getPool().query(
+    "SELECT gateway_payment_id FROM gateway_effects WHERE gateway_payment_id = 'pay_mismatch'",
+  );
+  assert.equal(effect.rowCount, 1);
 });
 
 test("COD hold is capped by the slot cutoff and online payment stays off", async () => {
@@ -310,6 +357,27 @@ test("last unit race", { timeout: 120_000 }, async () => {
     assert.equal(row.committed, 0);
   }
 });
+
+async function ownerHeaders(): Promise<Record<string, string>> {
+  payloadApp ??= await getPayload({ config });
+  const email = "owner@kumari.test";
+  const password = "owner-test-password";
+  await payloadApp.delete({
+    collection: "users",
+    where: { email: { equals: email } },
+    overrideAccess: true,
+  });
+  await payloadApp.create({
+    collection: "users",
+    data: { email, password, role: "owner" },
+    overrideAccess: true,
+  });
+  const session = await payloadApp.login({
+    collection: "users",
+    data: { email, password },
+  });
+  return { authorization: `JWT ${session.token}` };
+}
 
 function guest(ids: Awaited<ReturnType<typeof resetAndSeed>>, over: Record<string, unknown> = {}) {
   return {
