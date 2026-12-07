@@ -1,5 +1,5 @@
 # Kumari Fish Market: Project Plan
-**Version 2** · 27 Nov 2026 · @KumariKampany
+**Version 2 baseline** · 27 Nov 2026 (design system and open decisions not yet approved) · @KumariKampany
 
 ## Summary
 
@@ -82,20 +82,7 @@ Delivery uses **owner-managed named zones**. Each approved locality + PIN code i
 
 ### Order / Payment / Inventory lifecycle
 
-**Inventory states** (per variant)  
-Available → Reserved (checkout initiation) → Committed (order confirmation) → Sold (successful fulfilment)  
-or Released (timeout / failure / cancellation)  
-or Damaged (manual adjustment).
-
-All changes are recorded as InventoryMovement records (type, quantity, reason, actor, related order, timestamp). Use database transactions so two customers cannot both take the last unit.
-
-**Order states**  
-PendingPayment → Confirmed → Packed → OutForDelivery → Delivered  
-or Cancelled / FailedDelivery.
-
-**Payment states** (kept separate)  
-Unpaid → Pending → Paid / Failed / Refunded.  
-COD has an additional collection state (PendingCollection → Collected / NotCollected).
+All states and transitions (inventory, order, payment, COD) live in [STATE_TRANSITIONS.md](STATE_TRANSITIONS.md), the single source. All changes are recorded as InventoryMovement records. Use database transactions so two customers cannot both take the last unit.
 
 **Critical edge cases that must be handled and tested**
 - Reservation expires before payment webhook arrives → payment goes to manual review
@@ -205,7 +192,7 @@ Every relevant screen needs loading, empty, error, out-of-stock and out-of-area 
 3. Accept a Razorpay payment with server-side signature + webhook verification (including delayed and duplicate cases)
 4. Calculate delivery charge from an owner-managed named zone + locality/PIN list
 
-The PoC is disposable. Only after it succeeds cleanly does production development begin.
+The PoC may run alongside design. Hold a one-week checkpoint with pass criteria, including hold expiry and two customers buying the last item. The PoC is disposable. Only after it succeeds cleanly does production development begin.
 
 ---
 

@@ -17,7 +17,7 @@ When design is approved and the technical PoC has succeeded, give the coding age
 
 ```
 Follow the Release 1 scope and the one-page spec strictly.
-If something is not listed in Release 1 or the one-page spec, do not implement it — raise it instead.
+Read the spec together with the project plan; the plan governs anything the spec does not cover. If something is in neither, do not implement it — raise it instead.
 Prefer simple, readable code over clever abstractions.
 All money and stock logic must live on the server.
 Use database transactions for order creation, stock reservation and payment state changes.
@@ -28,14 +28,14 @@ Never trust prices, discounts or stock values sent by the browser.
 
 ## Recommended Development Order
 
-1. Data model + inventory movements + basic product/combo CRUD
-2. Server-side pricing + delivery charge calculation
-3. Guest checkout + stock reservation
-4. Razorpay integration (signature + webhooks) including edge cases
-5. COD flow + owner confirmation
-6. Order status page (secure token)
-7. Essential admin screens
-8. Bilingual support (English + Tamil)
+1. Bilingual setup (English + Tamil) in the foundation
+2. Data model + inventory movements + basic product/combo CRUD
+3. Server-side pricing + delivery charge calculation
+4. Guest checkout + stock reservation
+5. Razorpay integration (signature + webhooks) including edge cases
+6. COD flow + owner confirmation
+7. Order status page (secure token)
+8. Essential admin screens
 9. Acceptance tests from the plan
 
 ## Definition of Done for Release 1

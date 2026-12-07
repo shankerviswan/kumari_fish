@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cart, mobile English</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Tamil:wght@400;600;700&amp;display=swap">
+<style>body{margin:0}a{color:#A64B22}a:hover{color:#8A3D1B}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;min-height:100vh;max-width:480px;margin:0 auto;background:#F8F3EB;color:#1F2A30;font-family:Inter,'Noto Sans Tamil',sans-serif;font-size:16px;line-height:1.5">
+
+<header style="display:flex;align-items:center;gap:8px;padding:8px 16px;background:#0F3A47;color:#F8F3EB">
+<a href="HomeMobile.dc.html" style="flex:1;display:flex;flex-direction:column;justify-content:center;min-height:44px;line-height:1.2;color:#F8F3EB;text-decoration:none"><div style="font-size:19px;font-weight:700">Kumari</div><div style="font-size:12px;letter-spacing:2px">FISH MARKET</div></a>
+<div style="font-size:14px;font-weight:600">Secure checkout</div>
+</header>
+
+<nav aria-label="Steps" style="display:flex;align-items:center;gap:8px;padding:12px 16px 0;font-size:14px"><strong style="color:#0F3A47">1 Cart</strong><span aria-hidden="true" style="color:#5A6A72">›</span><span style="color:#5A6A72">2 Details</span><span aria-hidden="true" style="color:#5A6A72">›</span><span style="color:#5A6A72">3 Done</span></nav>
+
+<section style="display:flex;flex-direction:column;gap:12px;padding:12px 16px">
+<h1 style="margin:0;font-size:24px;color:#0F3A47">Your cart</h1>
+
+<sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:24px 16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9"><div style="font-weight:600">Your cart is empty</div><div style="color:#5A6A72">Add karuvadu, oorugai or a combo to get started.</div><a href="HomeMobile.dc.html" style="display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:12px;background:#A64B22;color:#FFFFFF;font-weight:600;text-decoration:none">Shop now</a></div>
+</sc-if>
+
+<sc-if value="{{ hasItems }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<sc-if value="{{ notFree }}" hint-placeholder-val="{{ true }}"><div style="padding:12px;border:1px solid #E6DFD4;border-radius:12px;background:#FFFDF9;font-size:14px"><div style="font-weight:600">₹XX more for free delivery</div><div aria-hidden="true" style="height:6px;margin-top:6px;border-radius:3px;background:#E6DFD4;overflow:hidden"><div style="height:6px;width:60%;background:#0F3A47"></div></div></div></sc-if>
+<sc-if value="{{ isFree }}" hint-placeholder-val="{{ false }}"><div style="padding:12px;border:1px solid #0F3A47;border-radius:12px;background:#FFFDF9;font-size:14px;font-weight:600;color:#0F3A47">You get free delivery on this order</div></sc-if>
+
+<sc-for list="{{ lines }}" as="l" hint-placeholder-count="3">
+<article style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<div style="display:flex;gap:12px"><div role="img" aria-label="Photo placeholder" style="width:72px;height:72px;flex:none;border-radius:12px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:12px">Photo</div>
+<div style="flex:1;min-width:0"><div style="font-weight:600">{{ l.name }}</div><div lang="ta" style="font-size:14px;color:#5A6A72">{{ l.ta }}</div><div style="font-size:14px;color:#5A6A72">{{ l.detail }}</div><div style="font-size:14px"><strong>₹XXX</strong> each</div></div></div>
+<sc-if value="{{ l.warn }}" hint-placeholder-val="{{ false }}"><div style="font-size:14px;font-weight:600;color:#8A3D1B">{{ l.warn }}</div></sc-if>
+<div style="display:flex;align-items:center;justify-content:space-between"><div style="display:flex;align-items:center;height:48px;box-sizing:border-box;border:1px solid #5A6A72;border-radius:12px"><button aria-label="Remove one {{ l.name }}" onClick="{{ l.dec }}" style="width:44px;height:44px;border:0;background:transparent;color:#1F2A30;font:700 22px Inter,sans-serif">−</button><span aria-live="polite" style="min-width:28px;text-align:center;font-weight:700">{{ l.qty }}</span><button aria-label="Add one more {{ l.name }}" onClick="{{ l.inc }}" style="width:44px;height:44px;border:0;background:transparent;color:#1F2A30;font:700 22px Inter,sans-serif">+</button></div>
+<div style="display:flex;align-items:center;gap:12px"><strong>₹XXX</strong><button aria-label="Remove {{ l.name }} from cart" onClick="{{ l.remove }}" style="min-height:44px;padding:0 4px;border:0;background:transparent;color:#A64B22;font:600 14px Inter,sans-serif;text-decoration:underline">Remove</button></div></div>
+</article>
+</sc-for>
+
+<div style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<label for="coupon" style="font-size:14px;font-weight:600">Coupon code</label>
+<div style="display:flex;gap:8px"><input id="coupon" type="text" value="{{ code }}" onChange="{{ onCode }}" placeholder="Enter code" style="flex:1;min-width:0;height:48px;box-sizing:border-box;padding:0 12px;border:1px solid #5A6A72;border-radius:10px;background:#FFFFFF;color:#1F2A30;font:400 16px Inter,sans-serif"><button onClick="{{ applyCode }}" style="min-height:48px;padding:0 20px;border:0;border-radius:12px;background:#0F3A47;color:#F8F3EB;font:600 16px Inter,sans-serif">Apply</button></div>
+<div aria-live="polite" style="font-size:14px"><sc-if value="{{ couponOk }}" hint-placeholder-val="{{ false }}"><span style="font-weight:600;color:#0F3A47">Coupon applied. It counts on single items, not on combos.</span></sc-if><sc-if value="{{ couponBad }}" hint-placeholder-val="{{ false }}"><span style="font-weight:600;color:#8A3D1B">This code is not valid. Check it and try again.</span></sc-if><sc-if value="{{ couponIdle }}" hint-placeholder-val="{{ true }}"><span style="color:#5A6A72">Try the sample code SAMPLE. Coupons apply to single items only, not combos.</span></sc-if></div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">Order summary</h2>
+<div style="display:flex;justify-content:space-between"><span>Items</span><span>₹XXX</span></div>
+<div style="display:flex;justify-content:space-between;color:#0F3A47"><span>Combo savings</span><span>−₹XX</span></div>
+<sc-if value="{{ couponOk }}" hint-placeholder-val="{{ false }}"><div style="display:flex;justify-content:space-between;color:#0F3A47"><span>Coupon</span><span>−₹XX</span></div></sc-if>
+<div style="display:flex;justify-content:space-between"><span>Delivery</span><span>{{ deliveryText }}</span></div>
+<div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid #E6DFD4;font-size:18px;font-weight:700"><span>Total</span><span>₹XXX</span></div>
+<div style="font-size:14px;color:#5A6A72">Delivery charge is confirmed once you enter your address. Taxes included where applicable.</div>
+</div>
+</div>
+</sc-if>
+</section>
+
+<footer style="flex:1;padding:24px 16px 96px;background:#0F3A47;color:#F8F3EB;font-size:14px"><div style="font-size:18px;font-weight:700">Kumari Fish Market</div><div style="margin-top:8px">Questions? <a href="HomeMobile.dc.html#delivery" style="color:#F8F3EB">Contact us</a> or ask on WhatsApp.</div><div style="margin-top:8px">FSSAI Lic. No. [placeholder]</div></footer>
+
+<sc-if value="{{ hasItems }}" hint-placeholder-val="{{ true }}">
+<div style="position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#FFFDF9;border-top:1px solid #E6DFD4;box-shadow:0 -4px 16px rgba(15,58,71,0.14)">
+<div style="flex:1;min-width:0;line-height:1.4"><div style="font-size:14px;color:#5A6A72">{{ countLabel }}</div><div style="font-weight:700;font-size:18px">₹XXX</div></div>
+<a href="CheckoutMobile.dc.html" style="display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 28px;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 16px Inter,sans-serif;text-decoration:none;white-space:nowrap">Checkout</a>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1800}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const base = [
+{ id: 'k1', name: 'Karuvadu product 1', ta: 'கருவாடு 1', detail: '100g · Cleaned · Salt: [level]' },
+{ id: 'o1', name: 'Oorugai product 1', ta: 'ஊறுகாய் 1', detail: '250g · Spice: [level]' },
+{ id: 'c1', name: 'Combo 1', ta: 'காம்போ 1', detail: 'Karuvadu product 1 (250g) + Oorugai product 1 (250g)' }
+];
+const qty = s.qty || { k1: 1, o1: 1, c1: 1 };
+const gone = s.gone || {};
+const set = (id, n) => () => this.setState({ qty: { ...qty, [id]: n } });
+const lines = base.filter((b) => !gone[b.id]).map((b) => ({
+...b, qty: qty[b.id],
+warn: b.id === 'o1' && qty[b.id] >= 2 ? 'Only 2 left in stock' : '',
+inc: set(b.id, qty[b.id] + 1),
+dec: set(b.id, Math.max(1, qty[b.id] - 1)),
+remove: () => this.setState({ gone: { ...gone, [b.id]: true } })
+}));
+const count = lines.reduce((a, l) => a + l.qty, 0);
+const free = count >= 3;
+const code = s.code || '';
+const status = s.coupon || 'idle';
+return {
+lines, hasItems: lines.length > 0, isEmpty: lines.length === 0,
+countLabel: count + (count === 1 ? ' item' : ' items'),
+isFree: free, notFree: !free,
+deliveryText: free ? 'Free' : '₹XX',
+code,
+onCode: (e) => this.setState({ code: e.target.value, coupon: 'idle' }),
+applyCode: () => this.setState({ coupon: code.trim().toUpperCase() === 'SAMPLE' ? 'ok' : 'bad' }),
+couponOk: status === 'ok', couponBad: status === 'bad', couponIdle: status === 'idle'
+};
+}
+}
+</script>
+</body>
+</html>
