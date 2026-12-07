@@ -3,7 +3,7 @@
 Online store for Karuvadu (dried fish) and Fish Oorugai (fish pickle). Home delivery in selected Kanyakumari areas first; courier delivery later.
 
 ## Status
-Storefront prototypes cover home, product, cart, checkout and order status. The owner reviewed the storefront screens, and mobile English checkout is approved. Interaction checks, Tamil wording review and admin sign-off are pending. The disposable technical PoC may run alongside design. Production development starts after design approval and a successful PoC.
+Storefront prototypes cover home, product, cart, checkout and order status. The owner reviewed the storefront screens, and mobile English checkout is approved. Interaction checks, Tamil wording review and admin sign-off are pending. The disposable technical PoC has been run: 12 checks passed, and the Razorpay check is blocked until test keys are set. Results are in [poc/RESULTS.md](poc/RESULTS.md). Production development starts after design approval and a successful PoC.
 
 ## Planned stack (Release 1)
 Next.js, Payload CMS, PostgreSQL, Razorpay (Shopify as fallback). English and Tamil from the start. Guest checkout, no login.
@@ -11,6 +11,7 @@ Next.js, Payload CMS, PostgreSQL, Razorpay (Shopify as fallback). English and Ta
 ## Folders
 - `design/` : storefront and admin prototypes, screenshots, design prompt and design tokens.
 - `docs/` : project plan (Version 2 baseline), Release 1 spec, state transitions, architecture. See [the PoC plan](docs/POC_PLAN.md) for the technical pass criteria.
+- `poc/` : disposable PostgreSQL proof and its check results. This is not the production app.
 - `handover/` : notes for whoever builds it.
 
 ## Principles

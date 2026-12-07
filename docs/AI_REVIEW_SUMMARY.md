@@ -15,6 +15,7 @@ Online store for Karuvadu (dried fish) and Fish Oorugai (pickle). Local delivery
 9. Added desktop Cart, Checkout and Order status (two-column layout with a sticky summary), language dropdown and cart links on desktop Home and Product.
 10. Added first admin design (desktop, interactive).
 11. Owner reviewed the screens and said they look OK (7 Dec 2026).
+12. Ran the disposable technical PoC on local PostgreSQL. Twelve checks passed. The Razorpay test-mode check is blocked without test keys. Results are in `poc/RESULTS.md`.
 
 ## Design decisions
 - No login; order status via private secure link.
@@ -29,7 +30,7 @@ Online store for Karuvadu (dried fish) and Fish Oorugai (pickle). Local delivery
 - Buttons and states of the new three screens not yet click-tested (preview limitation).
 - Six older screenshots still show no sticky bar.
 - Blog and video section design (later).
-- Technical proof-of-concept: plan written in `docs/POC_PLAN.md` (13 checks); not yet run.
+- Technical proof-of-concept: 12 of 13 checks passed (`poc/RESULTS.md`). Check 5 stays blocked until Razorpay test keys are set and a test-mode order is created. The PoC has not fully succeeded, so production coding has not started.
 - Owner inputs: verify Tamil wording, "Cleaned" as label or size variant, delivery areas and PINs, charges, free-delivery amount, cut-off time, FSSAI number, packing method, product photos, CA billing method.
 
 ## Questions for the reviewer
