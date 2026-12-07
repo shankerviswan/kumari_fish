@@ -3,3 +3,7 @@ poc/.pgdata/
 poc/.pgsock/
 poc/.pg.log
 poc/.env
+
+# Local agent skills. These are installed for the editor and are not part of the app.
+.agents/
+skills-lock.json
