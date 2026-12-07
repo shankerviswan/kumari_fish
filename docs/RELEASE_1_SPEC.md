@@ -16,6 +16,7 @@ The project plan (`PROJECT_PLAN_V2.md`) governs anything not covered here.
 - WhatsApp orders entered by owner in admin (same inventory system)
 - Essential admin + order status via private secure token
 - English default + Tamil switch (Tamil from the start)
+- One screen set with translation tables (no copied screens per language); product text stored per language in admin; fallback to English; more languages (Malayalam) and a Tanglish option (Tamil in English letters) can be added later as data
 - Owner email alert for each new order
 - HSN and tax-rate fields per product
 - A billing method approved by the CA from the first sale

@@ -28,7 +28,7 @@ Never trust prices, discounts or stock values sent by the browser.
 
 ## Recommended Development Order
 
-1. Bilingual setup (English + Tamil) in the foundation
+1. Language setup in the foundation: one screen set, translation tables per language (English + Tamil now; Malayalam or Tanglish later as data), per-language product text in admin, English fallback
 2. Data model + inventory movements + basic product/combo CRUD
 3. Server-side pricing + delivery charge calculation
 4. Guest checkout + stock reservation
