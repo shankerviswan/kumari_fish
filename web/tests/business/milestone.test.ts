@@ -291,6 +291,38 @@ test("a mismatched capture releases the hold and keeps the review", async () => 
   assert.equal(effect.rowCount, 1);
 });
 
+test("a mismatched capture cannot be reconfirmed", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const created = await checkout(guest(ids, { phone: "9000000017", channel: "online", couponCode: "WELCOME10" }));
+  await attachGatewayOrder(created.orderId, "order_mismatch_reconfirm");
+  const body = capture("evt_mismatch_reconfirm", "pay_mismatch_reconfirm", "order_mismatch_reconfirm", created.totalPaise - 1);
+  await handleWebhook(body, webhookSignature(body, secret), secret);
+  await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [created.orderId]);
+  assert.equal(await releaseExpiredOnlineHolds(), 1);
+  const before = await stock(ids.nethili250);
+
+  await assert.rejects(
+    () => withTx((client) => transitionOrder(client, {
+      orderId: created.orderId,
+      to: "Confirmed",
+      actor: "owner@kumari.test",
+      reason: "try to reconfirm a mismatched capture",
+    })),
+    (error: unknown) => error instanceof DomainError && error.code === "PAYMENT",
+  );
+
+  const row = await getPool().query("SELECT status, payment_status, needs_review FROM orders WHERE id = $1", [created.orderId]);
+  assert.equal(row.rows[0].status, "Cancelled");
+  assert.equal(row.rows[0].payment_status, "Pending");
+  assert.equal(row.rows[0].needs_review, true);
+  assert.deepEqual(await stock(ids.nethili250), before);
+  assert.equal(before.reserved, 0);
+  assert.equal(before.committed, 0);
+  const held = await getPool().query("SELECT count(*)::int AS count FROM orders WHERE status <> 'Cancelled'");
+  assert.equal(Number(held.rows[0].count), 0);
+});
+
 test("COD hold is capped by the slot cutoff and online payment stays off", async () => {
   const ids = await resetAndSeed();
   await getPool().query("UPDATE slots SET cutoff_at = now() + interval '30 minutes' WHERE id = $1", [ids.slot]);

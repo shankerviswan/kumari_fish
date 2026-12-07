@@ -58,6 +58,9 @@ export async function transitionOrder(
   if (input.to === "Cancelled") {
     await releaseForCancel(client, order, input.disposition, input.actor);
   }
+  if (input.to === "Confirmed" && order.channel === "online" && order.payment_status !== "Paid") {
+    throw new DomainError("PAYMENT", "An online order is confirmed only after a verified capture.");
+  }
   if (input.to === "Confirmed" && order.status === "AwaitingConfirmation") {
     if (order.hold_until && order.hold_until <= now) {
       throw new DomainError("HOLD", "The confirmation window has closed.");
@@ -65,9 +68,6 @@ export async function transitionOrder(
     await moveComponents(client, order.id, "confirm", "order confirmed", input.actor);
   }
   if (input.to === "Confirmed" && order.status === "PendingPayment") {
-    if (order.channel === "online" && order.payment_status !== "Paid") {
-      throw new DomainError("PAYMENT", "An online order is confirmed only after a verified capture.");
-    }
     await moveComponents(client, order.id, "confirm", "order confirmed", input.actor);
   }
   if (input.to === "Confirmed" && order.status === "Cancelled") {
