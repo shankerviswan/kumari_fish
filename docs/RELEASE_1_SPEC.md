@@ -20,7 +20,7 @@ The project plan (`PROJECT_PLAN_V2.md`) governs anything not covered here.
 - Owner email alert for each new order
 - HSN and tax-rate fields per product
 - A billing method approved by the CA from the first sale
-- Optional: customer email, "save status link" button
+- Show a copyable private order status link immediately after order creation. Customer email is optional. Agree the link lifetime and expired-link recovery before implementing order status.
 - Order rating after delivery (1 to 5 stars, comment; only buyers; shown publicly only after owner approval) and a "Report a problem" button with photo
 - Optional usual price (MRP) per size, shown crossed out with "Save ₹X" only when set; the charged price is always the selling price
 - Language chooser is a dropdown (English, Tamil; Tanglish and Malayalam later)
@@ -33,7 +33,7 @@ Build-your-own box, customer accounts, reviews, advanced promotions, batch track
 
 - Server is the single authority for prices, stock, eligibility and totals
 - Money stored as integer paise
-- Every price, discount, delivery charge and tax is snapshotted on the order
+- Snapshot prices, discounts, delivery charges and taxes at order creation before initiating payment. Retries keep the frozen total.
 - All inventory changes go through InventoryMovement records
 - Critical operations must be transactional and idempotent
 - Never trust browser-sent prices, discounts or stock
@@ -46,7 +46,7 @@ See `STATE_TRANSITIONS.md` (single source for all states).
 
 1. Product prices, or the fixed combo price  
 2. Simple coupon (eligible non-combo items only)  
-3. Delivery charge or free  
+3. Waive delivery when the discounted item total meets or exceeds the zone threshold. Otherwise apply the zone charge.
 4. Final total
 
 ## ADDITIONAL RULES

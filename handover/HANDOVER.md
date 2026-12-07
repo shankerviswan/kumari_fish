@@ -10,7 +10,7 @@ When design is approved and the technical PoC has succeeded, give the coding age
 4. **Architecture Notes** — `docs/ARCHITECTURE.md`
 5. Approved design screenshots + prototype link
 6. Product data + photos (when ready)
-7. Technical PoC results and notes (`docs/POC_PLAN.md`)
+7. Technical PoC results against the checks in `docs/POC_PLAN.md`
 8. List of any still-open business decisions
 
 ## Instructions for the Coding Agent
@@ -40,4 +40,4 @@ Never trust prices, discounts or stock values sent by the browser.
 
 ## Definition of Done for Release 1
 
-All items in the Acceptance Tests section of the Project Plan must pass.
+All acceptance tests in the Project Plan and the interaction checks in the design index must pass. Record the owner decisions on guest status-link lifetime and recovery, reporting window, and the CA-approved billing and tax examples in the handover.
