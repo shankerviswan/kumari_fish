@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Checkout, desktop English</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Tamil:wght@400;600;700&amp;display=swap">
+<style>.dg>*{grid-column:1}.dg>.sum{grid-column:2;grid-row:2/span 5;position:sticky;top:16px}body{margin:0}a{color:#A64B22}a:hover{color:#8A3D1B}input,select,textarea{font-family:Inter,sans-serif}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;min-height:100vh;max-width:1100px;margin:0 auto;background:#F8F3EB;color:#1F2A30;font-family:Inter,'Noto Sans Tamil',sans-serif;font-size:16px;line-height:1.5">
+
+<header style="display:flex;align-items:center;gap:8px;padding:8px 16px;background:#0F3A47;color:#F8F3EB">
+<a href="HomeDesktop.dc.html" style="flex:1;display:flex;flex-direction:column;justify-content:center;min-height:44px;line-height:1.2;color:#F8F3EB;text-decoration:none"><div style="font-size:19px;font-weight:700">Kumari</div><div style="font-size:12px;letter-spacing:2px">FISH MARKET</div></a>
+<div style="font-size:14px;font-weight:600">Secure checkout</div>
+<details style="position:relative"><summary aria-label="Language" style="list-style:none;cursor:pointer;display:flex;align-items:center;gap:4px;min-width:44px;height:44px;padding:0 10px;box-sizing:border-box;border:1px solid #F8F3EB;border-radius:12px;color:#F8F3EB;font:600 14px Inter,'Noto Sans Tamil',sans-serif">EN <span aria-hidden="true">▾</span></summary><div style="position:absolute;right:0;top:48px;z-index:20;min-width:170px;border:1px solid #E6DFD4;border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(15,58,71,0.2)"><a href="CheckoutDesktop.dc.html" style="display:flex;align-items:center;min-height:44px;padding:0 16px;color:#1F2A30;text-decoration:none;font:700 15px Inter,'Noto Sans Tamil',sans-serif;background:#F8F3EB">English ✓</a><a href="CheckoutTamil.dc.html" lang="ta" style="display:flex;align-items:center;min-height:44px;padding:0 16px;color:#1F2A30;text-decoration:none;font:500 15px Inter,'Noto Sans Tamil',sans-serif;background:#FFFDF9">தமிழ் (Tamil)</a><div style="display:flex;align-items:center;min-height:44px;padding:0 16px;background:#FFFDF9;color:#5A6A72;font:500 15px Inter,sans-serif">Tanglish (soon)</div></div></details>
+</header>
+
+<nav aria-label="Steps" style="display:flex;align-items:center;gap:8px;padding:12px 16px 0;font-size:14px"><a href="CartDesktop.dc.html" style="display:inline-flex;align-items:center;min-height:44px;color:#5A6A72">1 Cart</a><span aria-hidden="true" style="color:#5A6A72">›</span><strong style="color:#0F3A47">2 Details</strong><span aria-hidden="true" style="color:#5A6A72">›</span><span style="color:#5A6A72">3 Done</span></nav>
+
+<form class="dg" onSubmit="{{ noop }}" style="display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px 24px;align-items:start;padding:0 16px 16px">
+<h1 style="grid-column:1/-1;margin:0;font-size:24px;color:#0F3A47">Delivery details</h1>
+<p style="margin:0;font-size:14px;color:#5A6A72">No account needed. We use your phone number to confirm and update your order.</p>
+
+<section style="display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">Contact</h2>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="name" style="font-size:14px;font-weight:600">Full name</label><input id="name" type="text" autocomplete="name" value="{{ name }}" onChange="{{ onName }}" style="{{ nameStyle }}"><sc-if value="{{ showErr }}" hint-placeholder-val="{{ false }}"><sc-if value="{{ nameErr }}" hint-placeholder-val="{{ false }}"><span style="font-size:14px;font-weight:600;color:#8A3D1B">Enter your name.</span></sc-if></sc-if></div>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="phone" style="font-size:14px;font-weight:600">Mobile number</label><div style="display:flex;gap:8px"><span style="display:flex;align-items:center;padding:0 12px;border:1px solid #5A6A72;border-radius:10px;background:#F8F3EB">+91</span><input id="phone" type="tel" autocomplete="tel-national" value="{{ phone }}" onChange="{{ onPhone }}" placeholder="10 digits" style="{{ phoneStyle }}"></div><sc-if value="{{ showErr }}" hint-placeholder-val="{{ false }}"><sc-if value="{{ phoneErr }}" hint-placeholder-val="{{ false }}"><span style="font-size:14px;font-weight:600;color:#8A3D1B">Enter a 10-digit mobile number.</span></sc-if></sc-if></div>
+</section>
+
+<section style="display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">Address</h2>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="loc" style="font-size:14px;font-weight:600">Locality</label><select id="loc" value="{{ loc }}" onChange="{{ onLoc }}" style="{{ locStyle }}"><option value="">Choose your locality</option><option value="1">[Locality 1]</option><option value="2">[Locality 2]</option></select><sc-if value="{{ showErr }}" hint-placeholder-val="{{ false }}"><sc-if value="{{ locErr }}" hint-placeholder-val="{{ false }}"><span style="font-size:14px;font-weight:600;color:#8A3D1B">Choose your locality.</span></sc-if></sc-if></div>
+<sc-if value="{{ hasLoc }}" hint-placeholder-val="{{ false }}"><div style="padding:10px 12px;border:1px solid #0F3A47;border-radius:10px;font-size:14px"><div style="font-weight:700;color:#0F3A47">We deliver to {{ locName }}</div><div>PIN [auto-filled] · Delivery charge ₹XX</div></div></sc-if>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="addr" style="font-size:14px;font-weight:600">House, street and area</label><textarea id="addr" rows="3" autocomplete="street-address" value="{{ addr }}" onChange="{{ onAddr }}" style="{{ addrStyle }}"></textarea><sc-if value="{{ showErr }}" hint-placeholder-val="{{ false }}"><sc-if value="{{ addrErr }}" hint-placeholder-val="{{ false }}"><span style="font-size:14px;font-weight:600;color:#8A3D1B">Enter your address.</span></sc-if></sc-if></div>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="land" style="font-size:14px;font-weight:600">Landmark <span style="font-weight:400;color:#5A6A72">(optional)</span></label><input id="land" type="text" style="height:48px;box-sizing:border-box;padding:0 12px;border:1px solid #5A6A72;border-radius:10px;background:#FFFFFF;color:#1F2A30;font-size:16px"></div>
+</section>
+
+<fieldset style="display:flex;flex-direction:column;gap:8px;margin:0;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<legend style="padding:0 4px;font-size:18px;font-weight:600">Delivery slot</legend>
+<div style="font-size:14px;color:#5A6A72">Order before [time] for the earliest slot.</div>
+<sc-for list="{{ slots }}" as="o" hint-placeholder-count="3">
+<label style="{{ o.style }}"><input type="radio" name="slot" checked="{{ o.on }}" disabled="{{ o.full }}" onChange="{{ o.pick }}" style="width:22px;height:22px;margin:0;accent-color:#0F3A47"><span style="flex:1"><span style="display:block;font-weight:600">{{ o.day }}</span><span style="display:block;font-size:14px;color:#5A6A72">{{ o.time }}</span></span><span style="font-size:13px;font-weight:600;color:{{ o.noteColor }}">{{ o.note }}</span></label>
+</sc-for>
+</fieldset>
+
+<fieldset style="display:flex;flex-direction:column;gap:8px;margin:0;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<legend style="padding:0 4px;font-size:18px;font-weight:600">Payment</legend>
+<sc-for list="{{ pays }}" as="o" hint-placeholder-count="2">
+<label style="{{ o.style }}"><input type="radio" name="pay" checked="{{ o.on }}" onChange="{{ o.pick }}" style="width:22px;height:22px;margin:0;accent-color:#0F3A47"><span style="flex:1"><span style="display:block;font-weight:600">{{ o.title }}</span><span style="display:block;font-size:14px;color:#5A6A72">{{ o.sub }}</span></span></label>
+</sc-for>
+<sc-if value="{{ isCod }}" hint-placeholder-val="{{ false }}"><div style="padding:12px;border:1px solid #E6DFD4;border-radius:10px;background:#F8F3EB;font-size:14px">For a first cash on delivery order, we may call you to confirm before packing. Please keep your phone on.</div></sc-if>
+</fieldset>
+
+<section class="sum" style="display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">Order summary</h2>
+<div style="display:flex;justify-content:space-between"><span>3 items</span><span>₹XXX</span></div>
+<div style="display:flex;justify-content:space-between;color:#0F3A47"><span>Combo savings</span><span>−₹XX</span></div>
+<div style="display:flex;justify-content:space-between"><span>Delivery</span><span>₹XX</span></div>
+<div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid #E6DFD4;font-size:18px;font-weight:700"><span>Total</span><span>₹XXX</span></div>
+<div style="font-size:14px;color:#5A6A72">We hold your items for [15] minutes after you place the order. Final prices and stock are checked again on our server.</div>
+</section>
+
+<p style="margin:0;font-size:14px;color:#5A6A72">By placing the order you agree to our <a href="HomeDesktop.dc.html#delivery">delivery policy</a>, <a href="HomeDesktop.dc.html#delivery">refund policy</a> and <a href="HomeDesktop.dc.html#delivery">terms</a>.</p>
+</form>
+
+<footer style="flex:1;padding:24px 16px;background:#0F3A47;color:#F8F3EB;font-size:14px"><div style="font-size:18px;font-weight:700">Kumari Fish Market</div><div style="margin-top:8px">Need help? Ask on WhatsApp.</div><div style="margin-top:8px">FSSAI Lic. No. [placeholder]</div></footer>
+
+<div style="position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#FFFDF9;border-top:1px solid #E6DFD4;box-shadow:0 -4px 16px rgba(15,58,71,0.14)">
+<div style="line-height:1.4"><div style="font-size:14px;color:#5A6A72">Total</div><div style="font-weight:700;font-size:18px">₹XXX</div></div>
+<sc-if value="{{ valid }}" hint-placeholder-val="{{ false }}"><a href="OrderStatusDesktop.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 16px Inter,sans-serif;text-decoration:none">{{ placeLabel }}</a></sc-if>
+<sc-if value="{{ invalid }}" hint-placeholder-val="{{ true }}"><button onClick="{{ tryPlace }}" style="flex:1;min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 16px Inter,sans-serif">{{ placeLabel }}</button></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2400}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const name = s.name || '', phone = s.phone || '', loc = s.loc || '', addr = s.addr || '';
+const slot = s.slot === undefined ? 0 : s.slot;
+const pay = s.pay || 'online';
+const nameErr = name.trim().length < 2, phoneErr = !/^[6-9]\d{9}$/.test(phone), locErr = !loc, addrErr = addr.trim().length < 6;
+const valid = !nameErr && !phoneErr && !locErr && !addrErr;
+const show = !!s.show;
+const field = (bad) => 'height:48px;box-sizing:border-box;padding:0 12px;border:' + (show && bad ? '2px solid #8A3D1B' : '1px solid #5A6A72') + ';border-radius:10px;background:#FFFFFF;color:#1F2A30;font-size:16px;';
+const card = (on, off) => 'display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;box-sizing:border-box;border-radius:12px;background:' + (off ? '#F8F3EB' : '#FFFDF9') + ';border:' + (on ? '2px solid #0F3A47' : '1px solid #5A6A72') + ';' + (off ? 'color:#5A6A72;' : '');
+const slotData = [['Tomorrow, [date]', '[Slot 1]', 'Few left', false], ['Tomorrow, [date]', '[Slot 2]', '', false], ['Day after, [date]', '[Slot 3]', 'Full', true]];
+const payData = [['online', 'Pay online', 'UPI, cards and netbanking via Razorpay'], ['cod', 'Cash on delivery', 'Pay in cash when it arrives']];
+return {
+noop: (e) => e && e.preventDefault && e.preventDefault(),
+name, phone, addr, loc,
+onName: (e) => this.setState({ name: e.target.value }),
+onPhone: (e) => this.setState({ phone: e.target.value.replace(/\D/g, '').slice(0, 10) }),
+onLoc: (e) => this.setState({ loc: e.target.value }),
+onAddr: (e) => this.setState({ addr: e.target.value }),
+nameStyle: field(nameErr), phoneStyle: 'flex:1;min-width:0;' + field(phoneErr), locStyle: field(locErr), addrStyle: 'padding:12px;height:auto;' + field(addrErr).replace('height:48px;', ''),
+nameErr, phoneErr, locErr, addrErr, showErr: show,
+hasLoc: !!loc, locName: loc === '1' ? '[Locality 1]' : '[Locality 2]',
+slots: slotData.map(([day, time, note, full], i) => ({ day, time, note: full ? 'Full' : note, full, on: i === slot, noteColor: full ? '#5A6A72' : '#8A3D1B', style: card(i === slot, full), pick: () => this.setState({ slot: i }) })),
+pays: payData.map(([id, title, sub]) => ({ title, sub, on: pay === id, style: card(pay === id, false), pick: () => this.setState({ pay: id }) })),
+isCod: pay === 'cod',
+placeLabel: pay === 'cod' ? 'Place order' : 'Pay ₹XXX',
+valid, invalid: !valid,
+tryPlace: () => this.setState({ show: true })
+};
+}
+}
+</script>
+</body>
+</html>

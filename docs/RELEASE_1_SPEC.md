@@ -21,6 +21,9 @@ The project plan (`PROJECT_PLAN_V2.md`) governs anything not covered here.
 - HSN and tax-rate fields per product
 - A billing method approved by the CA from the first sale
 - Optional: customer email, "save status link" button
+- Order rating after delivery (1 to 5 stars, comment; only buyers; shown publicly only after owner approval) and a "Report a problem" button with photo
+- Optional usual price (MRP) per size, shown crossed out with "Save ₹X" only when set; the charged price is always the selling price
+- Language chooser is a dropdown (English, Tamil; Tanglish and Malayalam later)
 
 ## OUT OF SCOPE (Release 2+)
 

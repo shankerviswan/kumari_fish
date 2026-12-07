@@ -10,7 +10,7 @@ When design is approved and the technical PoC has succeeded, give the coding age
 4. **Architecture Notes** — `docs/ARCHITECTURE.md`
 5. Approved design screenshots + prototype link
 6. Product data + photos (when ready)
-7. Technical PoC results and notes
+7. Technical PoC results and notes (`docs/POC_PLAN.md`)
 8. List of any still-open business decisions
 
 ## Instructions for the Coding Agent
