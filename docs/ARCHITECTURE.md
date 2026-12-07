@@ -21,7 +21,7 @@ Shopify remains a documented fallback if the technical PoC proves too heavy.
    Do not rely on a single mutable stock number alone. Record every change as an `InventoryMovement` (type, quantity, reason, actor, related order, timestamp). This supports reservations, releases, audits and future batch tracking without rewriting core logic.
 
 4. **Order line snapshots**  
-   At confirmation time, snapshot product/combo name, unit price, quantity, discounts, delivery charge and tax on the order. Historical orders must remain correct even if product prices change later.
+   At order creation, before initiating gateway payment, snapshot product/combo name, unit price, quantity, discounts, delivery charge and tax on the order. Historical orders must remain correct even if product prices change later.
 
 5. **Idempotent critical paths**  
    Order creation, payment webhooks and stock updates must be safe to retry. Use unique constraints and idempotency keys where appropriate.
@@ -51,7 +51,7 @@ Shopify remains a documented fallback if the technical PoC proves too heavy.
 - Product → has many Variants (size, price, stock)
 - Combo → references multiple Variants + quantities
 - Order → has many OrderLines (snapshot of product/combo at time of order)
-- Order → has one Payment record
+- Order → has one aggregate Payment record and can have multiple PaymentAttempt records, each keyed by its gateway payment ID when available. Record captures and refunds against their attempts.
 - InventoryMovement → linked to Variant and optionally to Order/OrderLine
 
 ## Technical PoC Checklist (must pass before production code)

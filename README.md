@@ -3,14 +3,14 @@
 Online store for Karuvadu (dried fish) and Fish Oorugai (fish pickle). Home delivery in selected Kanyakumari areas first; courier delivery later.
 
 ## Status
-Design approved for the home page and product page. No application code yet; code starts after the cart and checkout design is approved.
+Storefront prototypes cover home, product, cart, checkout and order status. The owner reviewed the storefront screens, and mobile English checkout is approved. Interaction checks, Tamil wording review and admin sign-off are pending. The disposable technical PoC may run alongside design. Production development starts after design approval and a successful PoC.
 
 ## Planned stack (Release 1)
 Next.js, Payload CMS, PostgreSQL, Razorpay (Shopify as fallback). English and Tamil from the start. Guest checkout, no login.
 
 ## Folders
-- `design/` : final home and product page screens, source files, design prompt and design tokens.
-- `docs/` : project plan (Version 2 baseline), Release 1 spec, state transitions, architecture. `PENDING_DOC_UPDATES.md` lists fixes still to be applied to these files.
+- `design/` : storefront and admin prototypes, screenshots, design prompt and design tokens.
+- `docs/` : project plan (Version 2 baseline), Release 1 spec, state transitions, architecture. See [the PoC plan](docs/POC_PLAN.md) for the technical pass criteria.
 - `handover/` : notes for whoever builds it.
 
 ## Principles

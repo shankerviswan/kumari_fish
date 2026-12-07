@@ -6,17 +6,22 @@
 |------------|------------|----------------------------------|--------------------------------------------|
 | Available  | Reserved   | Checkout / payment initiation    | Hold for configurable time (e.g. 15 min)  |
 | Reserved   | Committed  | Order confirmed                  | COD confirmation or successful payment    |
-| Reserved   | Released   | Timeout / payment failure / cancel | Stock becomes available again             |
+| Reserved   | Released   | Timeout / cancel / owner force-release | Stock becomes available again             |
 | Committed  | Sold       | Order fulfilled / delivered      | Final state for successful order          |
 | Committed  | Released   | Cancellation after confirmation  | Only if items are still resaleable        |
 | Any        | Damaged    | Manual adjustment by owner/staff | Record reason                              |
 | —          | Available  | Stock `Received` (new stock in)  | Movement type `Received`                   |
-| Reserved   | Released   | Expiry                           | Released by a scheduled job                |
 
 All changes must create an `InventoryMovement` record  
 (type, quantity, reason, actor, related order/line, timestamp).
 
-Keep on-hand and reserved quantities; update them in the same transaction as the InventoryMovement record.
+Track on-hand, reserved and committed quantities per variant. Sellable stock is on-hand minus reserved minus committed. Record each counter change and its movement in the same transaction.
+
+- Reserve by increasing reserved. Aggregate quantities across standalone items and combo components before checking availability.
+- Confirm by moving quantities from reserved to committed.
+- Deliver by decreasing both committed and on-hand. Failed delivery keeps the quantities committed until redelivery or final disposition.
+- Release an active hold by decreasing reserved. On cancellation after confirmation, decrease committed once the goods are accounted for. Also decrease on-hand for units that cannot be resold. Stock still out on a delivery run stays committed until disposition.
+- Receiving stock increases on-hand. A manual damage adjustment against sellable stock decreases on-hand. Damage to reserved or committed units must be handled through the affected order so quantities remain consistent.
 
 **Rule:** Two concurrent customers must never both successfully reserve the last unit. Use database transactions + appropriate locking/constraints.
 
@@ -27,7 +32,9 @@ Keep on-hand and reserved quantities; update them in the same transaction as the
 | From            | To               | Trigger                     |
 |-----------------|------------------|-----------------------------|
 | —               | PendingPayment   | Customer completes checkout |
-| —               | AwaitingConfirmation | COD order placed (see COD) |
+| —               | AwaitingConfirmation | Eligible new COD customer places order |
+| —               | Confirmed        | Eligible returning COD customer places order; commit stock in the creation transaction |
+| Cancelled       | Confirmed        | Owner resolves late payment after reacquiring stock, slot and any coupon usage |
 | PendingPayment  | Confirmed        | Captured payment only       |
 | PendingPayment  | Cancelled        | Online hold expires         |
 | AwaitingConfirmation | Confirmed   | Owner confirms COD          |
@@ -48,15 +55,18 @@ Keep on-hand and reserved quantities; update them in the same transaction as the
 |----------|----------|----------------------------------|
 | Unpaid   | Pending  | Payment initiated (Razorpay)     |
 | Pending  | Paid     | Successful webhook / verification|
-| Pending  | Failed   | Failure / timeout                |
+| Pending  | Failed   | Hold expires without a verified capture |
+| Failed   | Paid     | Verified late capture; evaluate for review |
 | Paid     | Refunded | Refund processed                 |
 
 **Rules**
-- A failed payment attempt keeps the order open; the customer may retry until the hold expires, then it is cancelled. Only captured payments confirm an order.
-- Payment captured after cancellation or release: record it as Paid, set a `NeedsReview` flag, then reconfirm (if stock and slot allow) or refund.
+- Track each gateway payment attempt separately. A failed attempt leaves the order pending and its hold intact. Retry is available until expiry. Only a verified capture can confirm an online order.
+- Deduplicate webhook deliveries by event ID and apply capture/refund effects once per gateway transaction. Verify the gateway order, amount and currency against the frozen order. Record additional verified captures separately for refund review. They must never confirm the order again or move stock again.
+- A failure event arriving after capture cannot downgrade a paid order. Mark a payment refunded only after the refund is confirmed.
+- Payment captured after cancellation or release: record it as Paid, set a `NeedsReview` flag, then allow the owner to reconfirm only if stock, an eligible slot and any required coupon usage can be reacquired atomically at the frozen price. If the original terms cannot be honored, resolve through a refund.
 - `AwaitingConfirmation` has its own configurable hold (for example, until the slot cut-off). The online payment hold timeout does not apply to it.
-- "New customer" for COD = a phone number with no earlier `Delivered` order. Only new customers go to `AwaitingConfirmation`.
-- Expired holds are released by a scheduled job.
+- "New customer" for COD = a normalized phone number with no earlier `Delivered` order. Only new customers go to `AwaitingConfirmation`.
+- Expired holds are released by a scheduled job. Capture processing also checks the hold deadline under the same transaction lock, so a delayed expiry job cannot confirm an expired hold. Force-release cancels the order and releases its hold atomically.
 - Slot capacity is counted in orders. Slot capacity and coupon limits count non-cancelled orders and are checked in the same transaction as order creation.
 
 **COD extra states**  

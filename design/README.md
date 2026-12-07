@@ -1,10 +1,10 @@
-# Kumari Fish Market: home page and product page design (final)
+# Kumari Fish Market: storefront and admin designs
 
 Design B (shop first) with A (brand first), chosen by the owner. Mobile English, mobile Tamil and desktop, for the home page and the product page.
 
 ## Folders
-- screens/ : pictures of the six final screens. Fonts are approximate in these pictures.
-- source/ : the six design files (.dc.html). They open only in the Claude design canvas, not in a normal browser.
+- screens/ : storefront screenshots. Fonts are approximate in these pictures.
+- source/ : the prototype source files (.dc.html). They open only in the Claude design canvas, not in a normal browser.
 
 ## Design tokens
 - Header and footer: #0F3A47
@@ -32,15 +32,25 @@ Delivery localities, PIN codes, charges, free-delivery amount, cut-off time and 
 ## Demo behaviour only (not final rules)
 PIN 123456 on the home page gives a locality choice. On the product page any 6-digit PIN says "we deliver". Free delivery at three cart items is a demo; the real rule uses the order amount. Each screen keeps its own cart.
 
-## Still to confirm
-- Tamil wording (draft, owner to verify), especially the short buttons.
-- Whether "Cleaned" is a label or a size variant.
-- Not designed yet: cart, checkout, order status, blog and video pages.
+## Prototype status
 
-## Added: Cart, Checkout, Order status (mobile English)
+| Flow | Sources | Review status |
+| --- | --- | --- |
+| Home and product | English mobile, Tamil mobile, desktop | Approved design direction. Older screenshots may predate sticky cart changes. |
+| Cart, checkout and order status | English mobile, Tamil mobile, desktop | Owner approved the mobile English flow. Full interaction checks and Tamil wording review are pending. Desktop Tamil layouts are pending. |
+| Admin | Desktop and mobile | Drafts pending owner sign-off. |
 
-Sources in `source/` (CartMobile, CheckoutMobile, OrderStatusMobile). Screenshots 07 to 09 in `screens/`. Home and Product mobile now link to the cart. Tamil and desktop versions are still to do. Buttons were not click-tested in the preview, so test them in the prototype.
+Confirm whether “Cleaned” is a product label or variant. The blog and video section is later work.
 
-Update 7 Dec 2026: language dropdown (mobile screens), optional usual price on the product page, rating and Report a problem on Order status (Delivered state). Owner reviewed and approved the mobile English flow.
+## Interaction checks before sign-off
 
-Added AdminDesktop.dc.html (first draft of the owner admin: orders, products and stock, delivery zones and slots, combos and coupon, ratings, settings).
+- Re-export English mobile screenshots 07–09 from the design canvas. The current exports are 21–22 px wide.
+- Add an item on mobile Home and verify that the sticky cart bar appears. Walk through Cart → Checkout on mobile and verify the sticky summary on desktop.
+- Show free-delivery progress from the discounted item total once the delivery zone is known. When the subtotal uses fixed combo prices, show combo savings as informational.
+- Verify delivery eligibility with a served locality and PIN pair and an unsupported pair. Checkout must block unsupported addresses.
+
+- Switch between English and Tamil from checkout without leaving the step or losing the cart, delivery selection or entered fields.
+- Show feedback when the chosen slot fills or the total changes before submission. Require review of any changed total before starting payment.
+- Walk through pending payment, failed attempt and retry, hold expiry, late-payment review, cancellation and refund. Show confirmation only after verified capture or COD confirmation as applicable.
+- Show the copyable private status link after order creation and verify return access and the expired-link experience. Agree the link lifetime, expiry recovery and post-delivery reporting window together.
+- Verify that the admin can confirm new-customer COD orders, resolve late payments and record stock disposition after failed delivery.

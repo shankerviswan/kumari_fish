@@ -60,7 +60,7 @@ Start with 2–3 fixed combos. Owner sets contents, price and active dates. Sell
 4. Delivery charge from the zone (or free if discounted item total reaches the free threshold)
 5. Final payable total (GST included in displayed prices — exact rates confirmed by CA, never hardcoded)
 
-Show only genuine previous prices. Snapshot every price, discount, delivery charge and tax on the order at confirmation time.
+Show only genuine previous prices. Snapshot every price, discount, delivery charge and tax when the order is created and before initiating gateway payment. Retries use the frozen total.
 
 ---
 
@@ -76,7 +76,7 @@ Delivery uses **owner-managed named zones**. Each approved locality + PIN code i
 
 - Coverage check: match approved locality **and** PIN code together.
 - Outside coverage: show “We don't deliver here yet” and (with consent) record the area/PIN for future expansion.
--Slots: fixed days or evening runs with order cut-off and simple capacity limit (orders or packages — decide one).
+- Slots: fixed days or evening runs with an order cut-off and capacity counted in orders.
 - Pickup: free collection, only if a collection point exists.
 - Checkout: guest only (name, mobile, address, landmark, area, slot).
 
@@ -187,6 +187,8 @@ Every relevant screen needs loading, empty, error, out-of-stock and out-of-area 
 - Keep secrets out of Git; restrict admin by role; rate-limit checkout and coupon attempts
 
 ### Technical Proof of Concept (mandatory, after design approval)
+Use [the PoC plan](POC_PLAN.md) for the full pass criteria. The core flow covers:
+
 1. Create a product with 250g and 500g variants and stock
 2. Create a fixed combo that deducts component stock atomically
 3. Accept a Razorpay payment with server-side signature + webhook verification (including delayed and duplicate cases)
