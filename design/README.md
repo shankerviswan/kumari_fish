@@ -3,7 +3,7 @@
 Design B (shop first) with A (brand first), chosen by the owner. Mobile English, mobile Tamil and desktop, for the home page and the product page.
 
 ## Folders
-- screens/ : storefront screenshots. Fonts are approximate in these pictures.
+- screens/ : full-size screenshots of every screen (01 to 06 Home and Product, 07 to 15 Cart, Checkout and Order status in English, Tamil and desktop, 16 to 17 Admin drafts). Re-exported 7 Dec 2026 at the real screen width. The sticky cart bar sits at the bottom of each page. Fonts are close to the real ones.
 - source/ : the prototype source files (.dc.html). They open only in the Claude design canvas, not in a normal browser.
 
 ## Design tokens
@@ -44,7 +44,7 @@ Confirm whether “Cleaned” is a product label or variant. The blog and video 
 
 ## Interaction checks before sign-off
 
-- Re-export English mobile screenshots 07–09 from the design canvas. The current exports are 21–22 px wide.
+- (Done 7 Dec 2026) Screenshots re-exported at full size.
 - Add an item on mobile Home and verify that the sticky cart bar appears. Walk through Cart → Checkout on mobile and verify the sticky summary on desktop.
 - Show free-delivery progress from the discounted item total once the delivery zone is known. When the subtotal uses fixed combo prices, show combo savings as informational.
 - Verify delivery eligibility with a served locality and PIN pair and an unsupported pair. Checkout must block unsupported addresses.
@@ -54,3 +54,16 @@ Confirm whether “Cleaned” is a product label or variant. The blog and video 
 - Walk through pending payment, failed attempt and retry, hold expiry, late-payment review, cancellation and refund. Show confirmation only after verified capture or COD confirmation as applicable.
 - Show the copyable private status link after order creation and verify return access and the expired-link experience. Agree the link lifetime, expiry recovery and post-delivery reporting window together.
 - Verify that the admin can confirm new-customer COD orders, resolve late payments and record stock disposition after failed delivery.
+
+## Notes for the storefront build (design versus real rules)
+
+- The language dropdown shows "Tanglish (soon)". Build English and Tamil only; do not show Tanglish yet.
+- Product page: the optional usual price (crossed out, "Save ₹XX") and the line "Usual price shows only when the owner sets one..." are design notes. Do not build the usual price until its rules are agreed, and never show that note to customers.
+- Product page: the cooking video slot and "Goes well with" suggestion are optional. The blog and videos are later work.
+- PIN checks in the prototype are demos. The real check uses a locality and PIN pair from the delivery zone data and refuses unknown pairs.
+- Free-delivery progress in the prototype counts items (3 items). The real rule uses the order amount after discount, from owner settings.
+- Checkout and cart show "Pay online" selected first. While online payment is off, the real build shows only Cash on delivery.
+- Prices, totals and stock shown anywhere come from the server. The prototype carts are local demos.
+- "Cleaned" is still undecided: label or size option.
+- Tamil wording is a draft and needs a Tamil speaker's review.
+- Page footers show a large empty block in tall screenshots only because the screenshot frame is taller than the page.
