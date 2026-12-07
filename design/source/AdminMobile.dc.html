@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin, mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}button{cursor:pointer}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;min-height:100vh;max-width:480px;margin:0 auto;background:#F8F3EB;color:#1F2A30;font-family:Inter,sans-serif;font-size:16px;line-height:1.5">
+
+<header style="display:flex;align-items:center;gap:8px;padding:8px 16px;background:#0F3A47;color:#F8F3EB;min-height:56px;box-sizing:border-box">
+<sc-if value="{{ inDetail }}" hint-placeholder-val="{{ false }}"><button aria-label="Back to orders" onClick="{{ back }}" style="width:44px;height:44px;border:0;background:transparent;color:#F8F3EB;font:700 22px Inter,sans-serif">←</button></sc-if>
+<div style="flex:1;line-height:1.2"><div style="font-size:19px;font-weight:700">Kumari Admin</div><div style="font-size:12px;letter-spacing:1px">{{ title }}</div></div>
+</header>
+
+<main style="flex:1;padding:12px 16px 16px;display:flex;flex-direction:column;gap:12px">
+
+<sc-if value="{{ showList }}" hint-placeholder-val="{{ true }}">
+<div role="group" aria-label="Filter orders" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px"><sc-for list="{{ filters }}" as="f" hint-placeholder-count="4"><button aria-pressed="{{ f.on }}" onClick="{{ f.pick }}" style="{{ f.style }}">{{ f.label }}</button></sc-for></div>
+<button style="min-height:48px;border:0;border-radius:12px;background:#25D366;color:#0F3A47;font:600 16px Inter,sans-serif">+ New WhatsApp order</button>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+<button onClick="{{ r.pick }}" style="display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9;color:#1F2A30;font:14px Inter,sans-serif;min-height:44px">
+<span style="display:flex;justify-content:space-between;gap:8px"><strong style="font-size:16px">{{ r.id }}</strong><span style="{{ r.badge }}">{{ r.status }}</span></span>
+<span>{{ r.name }} · {{ r.area }}</span><span style="color:#5A6A72">{{ r.slot }} · {{ r.pay }} · {{ r.src }}</span>
+<sc-if value="{{ r.review }}" hint-placeholder-val="{{ false }}"><span style="font-weight:700;color:#8A3D1B">Needs review: payment arrived late</span></sc-if></button>
+</sc-for>
+</sc-if>
+
+<sc-if value="{{ inDetail }}" hint-placeholder-val="{{ false }}">
+<section style="display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h1 style="margin:0;font-size:20px">{{ sel.id }}</h1><span style="{{ sel.badge }}">{{ sel.status }}</span></div>
+<div style="font-size:14px;color:#5A6A72">{{ sel.name }}<br><a href="tel:0000000000" style="display:inline-flex;align-items:center;min-height:44px;color:#A64B22;font-weight:600">Call {{ sel.phone }}</a><br>{{ sel.area }} · {{ sel.slot }}<br>{{ sel.pay }} · Source: {{ sel.src }}</div>
+<div style="font-size:14px;border-top:1px solid #E6DFD4;padding-top:8px">Karuvadu product 1 · 100g × 1<br>Combo 1 × 1<br><strong>Total ₹XXX</strong> (prices saved at order time)</div>
+<sc-if value="{{ sel.note }}" hint-placeholder-val="{{ true }}"><div style="padding:8px 12px;border:1px solid #8A3D1B;border-radius:10px;font-size:14px;color:#8A3D1B">{{ sel.note }}</div></sc-if>
+<div aria-live="polite" style="font-size:14px;color:#0F3A47;font-weight:600">{{ msg }}</div>
+</section>
+<div style="display:flex;flex-direction:column;gap:8px"><sc-for list="{{ actions }}" as="a" hint-placeholder-count="2"><button onClick="{{ a.go }}" style="{{ a.style }}">{{ a.label }}</button></sc-for></div>
+</sc-if>
+
+<sc-if value="{{ tStock }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ stock }}" as="s" hint-placeholder-count="4">
+<article style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<div><strong>{{ s.name }}</strong> · {{ s.size }}</div>
+<div style="font-size:14px;color:#5A6A72">On hand <strong style="color:#1F2A30">{{ s.qty }}</strong> · Reserved {{ s.res }} · ₹XXX</div>
+<div style="display:flex;gap:8px"><button onClick="{{ s.recv }}" style="flex:1;min-height:44px;border:1px solid #0F3A47;border-radius:10px;background:transparent;color:#0F3A47;font:600 14px Inter,sans-serif">Receive +10</button><button onClick="{{ s.dmg }}" style="flex:1;min-height:44px;border:1px solid #8A3D1B;border-radius:10px;background:transparent;color:#8A3D1B;font:600 14px Inter,sans-serif">Damaged −1</button></div>
+</article></sc-for>
+<div aria-live="polite" style="font-size:14px;font-weight:600;color:#0F3A47">{{ msg }}</div>
+<div style="font-size:14px;color:#5A6A72">Every stock change is saved with the reason, who and when.</div>
+</sc-if>
+
+<sc-if value="{{ tDelivery }}" hint-placeholder-val="{{ false }}">
+<h1 style="margin:0;font-size:20px;color:#0F3A47">Slots</h1>
+<article style="padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9"><strong>Tomorrow, [Slot 1]</strong><div style="font-size:14px;color:#5A6A72">17 of [20] booked · Few left · cut-off [time]</div></article>
+<article style="padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9"><strong>Tomorrow, [Slot 2]</strong><div style="font-size:14px;color:#5A6A72">8 of [20] booked · Open</div></article>
+<article style="padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9"><strong>Day after, [Slot 3]</strong><div style="font-size:14px;color:#5A6A72">20 of [20] booked · Full</div></article>
+<h1 style="margin:8px 0 0;font-size:20px;color:#0F3A47">Zones</h1>
+<article style="padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9"><strong>Zone 1</strong> · ₹XX · free above ₹XXX<div style="font-size:14px;color:#5A6A72">[Locality 1], [Locality 2] · PIN [xxxxxx]</div></article>
+<article style="padding:12px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9"><strong>Zone 2</strong> · ₹XX · free above ₹XXX<div style="font-size:14px;color:#5A6A72">[Locality 3] · PIN [xxxxxx]</div></article>
+<div style="font-size:14px;color:#5A6A72">Edit zones, charges and capacity on the desktop admin.</div>
+</sc-if>
+
+<sc-if value="{{ tMore }}" hint-placeholder-val="{{ false }}">
+<h1 style="margin:0;font-size:20px;color:#0F3A47">More</h1>
+<div style="display:flex;flex-direction:column;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9;overflow:hidden">
+<button style="display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 16px;border:0;border-bottom:1px solid #E6DFD4;background:transparent;font:600 16px Inter,sans-serif;text-align:left"><span>Ratings (1 to approve)</span><span aria-hidden="true">›</span></button>
+<button style="display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 16px;border:0;border-bottom:1px solid #E6DFD4;background:transparent;font:600 16px Inter,sans-serif;text-align:left"><span>Problem reports (1 open)</span><span aria-hidden="true">›</span></button>
+<button style="display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 16px;border:0;border-bottom:1px solid #E6DFD4;background:transparent;font:600 16px Inter,sans-serif;text-align:left"><span>Combos and coupon</span><span aria-hidden="true">›</span></button>
+<button style="display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 16px;border:0;background:transparent;font:600 16px Inter,sans-serif;text-align:left"><span>Settings</span><span aria-hidden="true">›</span></button></div>
+<div style="font-size:14px;color:#5A6A72">Setup screens are easier on the desktop admin. On the phone you handle orders, stock and quick checks.</div>
+</sc-if>
+</main>
+
+<nav aria-label="Admin sections" style="position:sticky;bottom:0;z-index:5;display:flex;background:#FFFDF9;border-top:1px solid #E6DFD4;box-shadow:0 -4px 16px rgba(15,58,71,0.14)"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4"><button aria-current="{{ t.on }}" onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}<sc-if value="{{ t.badge }}" hint-placeholder-val="{{ true }}"><span style="margin-left:4px;min-width:20px;height:20px;border-radius:10px;background:#A64B22;color:#fff;font:700 12px/20px Inter,sans-serif;text-align:center;display:inline-block">{{ t.badge }}</span></sc-if></button></sc-for></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const tab = s.tab || 'orders';
+const filter = s.filter || 'all';
+const open = s.open === undefined ? -1 : s.open;
+const base = [
+{ id: 'KFM-[1001]', name: '[Name 1]', phone: '+91 [number]', area: '[Locality 1]', slot: 'Tomorrow, [Slot 1]', pay: 'Online', st: 'Confirmed', src: 'Website' },
+{ id: 'KFM-[1002]', name: '[Name 2]', phone: '+91 [number]', area: '[Locality 2]', slot: 'Tomorrow, [Slot 2]', pay: 'COD', st: 'AwaitingConfirmation', src: 'Website', note: 'New customer. Call to confirm before packing.' },
+{ id: 'KFM-[1003]', name: '[Name 3]', phone: '+91 [number]', area: '[Locality 1]', slot: 'Tomorrow, [Slot 1]', pay: 'Online (paid late)', st: 'Cancelled', src: 'Website', review: true, note: 'Payment arrived after the hold expired. Reconfirm if stock and slot allow, or refund.' },
+{ id: 'KFM-[1004]', name: '[Name 4]', phone: '+91 [number]', area: '[Locality 3]', slot: 'Tomorrow, [Slot 2]', pay: 'COD', st: 'Packed', src: 'WhatsApp' },
+{ id: 'KFM-[1005]', name: '[Name 5]', phone: '+91 [number]', area: '[Locality 2]', slot: 'Today, [Slot 3]', pay: 'Online', st: 'OutForDelivery', src: 'Website' },
+{ id: 'KFM-[1006]', name: '[Name 6]', phone: '+91 [number]', area: '[Locality 1]', slot: 'Today, [Slot 3]', pay: 'COD', st: 'FailedDelivery', src: 'Website', note: 'Customer unavailable. Redeliver or cancel.' }
+];
+const sv = s.status || {};
+const orders = base.map((o, i) => ({ ...o, st: sv[i] || o.st, review: o.review && !sv[i] }));
+const label = { AwaitingConfirmation: 'COD to confirm', Confirmed: 'Confirmed', Packed: 'Packed', OutForDelivery: 'Out for delivery', Delivered: 'Delivered', Cancelled: 'Cancelled', FailedDelivery: 'Failed delivery' };
+const badge = (st) => 'flex:none;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid ' + (st === 'Cancelled' || st === 'FailedDelivery' ? '#8A3D1B;color:#8A3D1B' : st === 'AwaitingConfirmation' ? '#A64B22;color:#A64B22' : '#0F3A47;color:#0F3A47');
+const needs = (o) => ['AwaitingConfirmation', 'FailedDelivery'].includes(o.st) || o.review;
+const fdefs = [['all', 'All', () => true], ['needs', 'Needs action', needs], ['cod', 'COD to confirm', (o) => o.st === 'AwaitingConfirmation'], ['pack', 'To pack', (o) => o.st === 'Confirmed'], ['out', 'Out for delivery', (o) => o.st === 'OutForDelivery']];
+const test = fdefs.find((f) => f[0] === filter)[2];
+const rows = orders.map((o, i) => ({ o, i })).filter(({ o }) => test(o)).map(({ o, i }) => ({ id: o.id, name: o.name, area: o.area, slot: o.slot, pay: o.pay, src: o.src, status: label[o.st], badge: badge(o.st), review: o.review, pick: () => this.setState({ open: i, msg: '' }) }));
+const cur = orders[Math.max(0, open)];
+const setSt = (st, m) => () => this.setState({ status: { ...sv, [open]: st }, msg: m });
+const btn = (bg, fg, bd) => 'min-height:48px;border-radius:12px;font:600 16px Inter,sans-serif;background:' + bg + ';color:' + fg + ';border:' + bd;
+const A = [];
+const prim = (l, st, m) => A.push({ label: l, go: setSt(st, m), style: btn('#A64B22', '#fff', '0') });
+const sec = (l, st, m) => A.push({ label: l, go: setSt(st, m), style: btn('transparent', '#8A3D1B', '1px solid #8A3D1B') });
+if (cur.st === 'AwaitingConfirmation') { prim('Confirm order (after the call)', 'Confirmed', 'Order confirmed. Stock is now committed.'); sec('Cancel order', 'Cancelled', 'Order cancelled. Stock released.'); }
+if (cur.st === 'Confirmed') { prim('Mark packed', 'Packed', 'Marked packed.'); sec('Cancel order', 'Cancelled', 'Order cancelled. Stock released.'); }
+if (cur.st === 'Packed') { prim('Send out for delivery', 'OutForDelivery', 'Out for delivery. The customer sees this.'); sec('Cancel order', 'Cancelled', 'Order cancelled. Stock released.'); }
+if (cur.st === 'OutForDelivery') { prim(cur.pay === 'COD' ? 'Delivered and cash collected' : 'Delivered', 'Delivered', cur.pay === 'COD' ? 'Delivered. Payment marked Paid.' : 'Delivered.'); sec('Delivery failed', 'FailedDelivery', 'Marked failed. Choose redeliver or cancel.'); }
+if (cur.st === 'FailedDelivery') { prim('Redeliver', 'OutForDelivery', 'Back out for delivery.'); sec('Cancel and return stock', 'Cancelled', 'Cancelled. Mark returned stock as resaleable or damaged.'); }
+if (cur.review) { prim('Reconfirm order', 'Confirmed', 'Reconfirmed. Review flag cleared.'); sec('Refund payment', 'Cancelled', 'Refund started. Review flag cleared.'); }
+const sdata = [['Karuvadu product 1', '100g', 24, 3], ['Karuvadu product 1', '250g', 9, 2], ['Oorugai product 1', '250g', 2, 1], ['Oorugai product 1', '500g', 0, 0]];
+const stk = s.stk || {};
+const stock = sdata.map(([name, size, q, r], i) => { const qty = q + (stk[i] || 0); return { name, size, qty: qty + (qty <= 2 ? ' (low)' : ''), res: r, recv: () => this.setState({ stk: { ...stk, [i]: (stk[i] || 0) + 10 }, msg: 'Received +10 recorded.' }), dmg: () => this.setState({ stk: { ...stk, [i]: Math.max(-q, (stk[i] || 0) - 1) }, msg: 'Damaged −1 recorded.' }) }; });
+const nb = orders.filter(needs).length;
+const tabdefs = [['orders', 'Orders', nb], ['stock', 'Stock'], ['delivery', 'Delivery'], ['more', 'More']];
+return {
+title: open >= 0 && tab === 'orders' ? 'ORDER' : tab.toUpperCase(),
+inDetail: tab === 'orders' && open >= 0, showList: tab === 'orders' && open < 0, tStock: tab === 'stock', tDelivery: tab === 'delivery', tMore: tab === 'more',
+back: () => this.setState({ open: -1, msg: '' }),
+tabs: tabdefs.map(([id, l, b]) => ({ label: l, badge: b ? String(b) : '', on: tab === id ? 'page' : 'false', pick: () => this.setState({ tab: id, open: -1, msg: '' }), style: 'flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;border:0;background:transparent;font:600 14px Inter,sans-serif;color:' + (tab === id ? '#A64B22' : '#5A6A72') + ';border-top:3px solid ' + (tab === id ? '#A64B22' : 'transparent') })),
+filters: fdefs.map(([id, l]) => ({ label: l, on: filter === id, pick: () => this.setState({ filter: id }), style: 'flex:none;min-height:44px;padding:0 14px;border-radius:999px;font:600 14px Inter,sans-serif;color:#1F2A30;background:#FFFDF9;border:' + (filter === id ? '2px solid #0F3A47' : '1px solid #5A6A72') })),
+rows, sel: { id: cur.id, name: cur.name, phone: cur.phone, area: cur.area, slot: cur.slot, pay: cur.pay, src: cur.src, status: label[cur.st], badge: badge(cur.st), note: cur.note || '' },
+actions: A, msg: s.msg || '', stock
+};
+}
+}
+</script>
+</body>
+</html>

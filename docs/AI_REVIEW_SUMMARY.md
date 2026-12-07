@@ -25,11 +25,11 @@ Online store for Karuvadu (dried fish) and Fish Oorugai (pickle). Local delivery
 ## Pending
 - Desktop Tamil screens (cart, checkout, status) not built.
 - Real Tanglish and later Malayalam as translation data.
-- Admin design is a first draft (orders with COD confirm, late-payment review and failed delivery; WhatsApp order entry; stock receive and damaged; zones and slots; combos and coupon; ratings and problem reports; settings). Needs owner review. Admin on mobile not designed.
+- Admin design is a first draft (orders with COD confirm, late-payment review and failed delivery; WhatsApp order entry; stock receive and damaged; zones and slots; combos and coupon; ratings and problem reports; settings). Needs owner review. Admin on mobile added (orders, stock, delivery, more).
 - Buttons and states of the new three screens not yet click-tested (preview limitation).
 - Six older screenshots still show no sticky bar.
 - Blog and video section design (later).
-- Technical proof-of-concept (Razorpay, atomic combo stock, zone charges, hold expiry, last-item race) before coding.
+- Technical proof-of-concept: plan written in `docs/POC_PLAN.md` (13 checks); not yet run.
 - Owner inputs: verify Tamil wording, "Cleaned" as label or size variant, delivery areas and PINs, charges, free-delivery amount, cut-off time, FSSAI number, packing method, product photos, CA billing method.
 
 ## Questions for the reviewer
