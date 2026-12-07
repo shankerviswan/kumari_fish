@@ -1,0 +1,5 @@
+poc/node_modules/
+poc/.pgdata/
+poc/.pgsock/
+poc/.pg.log
+poc/.env
