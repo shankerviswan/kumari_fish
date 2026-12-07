@@ -1,7 +1,7 @@
 import "./testEnv"
 import assert from "node:assert/strict"
 import { after, test } from "node:test"
-import { listCatalogue, localitiesForPin } from "../../src/server/catalogue"
+import { deliveryCovers, listCatalogue, localitiesForPin } from "../../src/server/catalogue"
 import { closePool, getPool } from "../../src/server/db"
 import { resetAndSeed } from "./seed"
 
@@ -39,5 +39,23 @@ test("delivery check uses the saved locality and PIN", async () => {
   await resetAndSeed()
   const served = await localitiesForPin("629001")
   assert.equal(served[0]?.locality, "Nagercoil")
+  assert.equal(await deliveryCovers("Nagercoil", "629001"), true)
+  assert.equal(await deliveryCovers("Kanyakumari", "629001"), false)
   assert.deepEqual(await localitiesForPin("000000"), [])
+})
+
+test("an active combo with no components is unavailable", async () => {
+  await resetAndSeed()
+  const inserted = await getPool().query<{ id: number }>(
+    `INSERT INTO combos (slug, price_paise, tax_rate_bps, active)
+     VALUES ('bare-box', 10000, 500, true)
+     RETURNING id`,
+  )
+  const comboId = inserted.rows[0].id
+  await getPool().query(
+    `INSERT INTO combo_translations (combo_id, locale, name) VALUES ($1, 'en', 'Bare box')`,
+    [comboId],
+  )
+  const catalogue = await listCatalogue("en")
+  assert.equal(catalogue.combos.find((combo) => combo.id === comboId)?.available, false)
 })

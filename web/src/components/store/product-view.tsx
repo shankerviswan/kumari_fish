@@ -69,7 +69,14 @@ export function ProductView({
           {cutoff ? <p className="text-sm text-muted-foreground">{text["product.cutoff"]} {cutoff}</p> : null}
           <div className="flex flex-col gap-2">
             <p className="text-sm">{text["product.deliverQuestion"]}</p>
-            <PinCheck label={text["home.pinLabel"]} action={text["home.pinCheck"]} yes={text["home.pinYes"]} no={text["home.pinNo"]} />
+            <PinCheck
+              label={text["home.pinLabel"]}
+              action={text["home.pinCheck"]}
+              choose={text["home.pinChoose"]}
+              yes={text["home.pinYes"]}
+              no={text["home.pinNo"]}
+              localityNo={text["home.pinLocalityNo"]}
+            />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" className="size-11" onClick={() => setQuantity((value) => Math.max(1, value - 1))}>-</Button>

@@ -87,7 +87,14 @@ export function HomeView({
             <p className="text-sm text-muted-foreground">{text["home.freeAbove"]} {formatRupees(freeAbovePaise)}</p>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <PinCheck label={text["home.pinLabel"]} action={text["home.pinCheck"]} yes={text["home.pinYes"]} no={text["home.pinNo"]} />
+            <PinCheck
+              label={text["home.pinLabel"]}
+              action={text["home.pinCheck"]}
+              choose={text["home.pinChoose"]}
+              yes={text["home.pinYes"]}
+              no={text["home.pinNo"]}
+              localityNo={text["home.pinLocalityNo"]}
+            />
             <Button asChild className="min-h-12 h-auto whitespace-normal bg-whatsapp text-ink hover:bg-whatsapp/90">
               <a href={`https://wa.me/${copy.whatsappE164}`} target="_blank" rel="noreferrer">{text["home.whatsapp"]}</a>
             </Button>

@@ -408,17 +408,19 @@ async function isReturningCustomer(client: pg.PoolClient, phone: string): Promis
 
 export async function comboIsAvailable(comboId: number): Promise<boolean> {
   const pool = getPool();
-  const result = await pool.query<{ short: boolean }>(
-    `SELECT EXISTS (
-       SELECT 1
-       FROM combo_components c
-       JOIN variants v ON v.id = c.variant_id
-       WHERE c.combo_id = $1
-         AND (v.on_hand - v.reserved - v.committed) < c.quantity
-     ) AS short`,
+  const result = await pool.query<{ available: boolean }>(
+    `SELECT c.active
+        AND EXISTS (SELECT 1 FROM combo_components cc WHERE cc.combo_id = c.id)
+        AND NOT EXISTS (
+          SELECT 1
+          FROM combo_components cc
+          JOIN variants v ON v.id = cc.variant_id
+          WHERE cc.combo_id = c.id
+            AND (v.on_hand - v.reserved - v.committed) < cc.quantity
+        ) AS available
+     FROM combos c
+     WHERE c.id = $1`,
     [comboId],
   );
-  const combo = await pool.query(`SELECT id, active FROM combos WHERE id = $1`, [comboId]);
-  if (!combo.rows[0]?.active) return false;
-  return !result.rows[0].short;
+  return result.rows[0]?.available === true;
 }

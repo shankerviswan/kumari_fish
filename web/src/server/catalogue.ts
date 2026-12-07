@@ -79,8 +79,10 @@ const textKeys = [
   "home.freeAbove",
   "home.pinLabel",
   "home.pinCheck",
+  "home.pinChoose",
   "home.pinYes",
   "home.pinNo",
+  "home.pinLocalityNo",
   "home.whatsapp",
   "nav.cart",
   "nav.viewCart",
@@ -213,7 +215,9 @@ export async function listCatalogue(locale: Locale): Promise<{ products: Product
               JOIN variants v ON v.id = cc.variant_id
               WHERE cc.combo_id = c.id
             ), 0) AS component_value,
-            c.active AND NOT EXISTS (
+            c.active
+            AND EXISTS (SELECT 1 FROM combo_components cc WHERE cc.combo_id = c.id)
+            AND NOT EXISTS (
               SELECT 1
               FROM combo_components cc
               JOIN variants v ON v.id = cc.variant_id
@@ -277,6 +281,16 @@ export async function getProduct(slug: string, locale: Locale): Promise<ProductD
     packingNotes: row?.packing_notes ?? null,
     cutoffAt: cutoff.rows[0]?.cutoff_at ?? null,
   };
+}
+
+export async function deliveryCovers(locality: string, pin: string): Promise<boolean> {
+  const result = await getPool().query(
+    `SELECT 1
+     FROM localities l
+     WHERE lower(l.locality) = lower($1) AND l.pin = $2`,
+    [locality.trim(), pin.trim()],
+  );
+  return result.rowCount === 1;
 }
 
 export async function localitiesForPin(pin: string): Promise<{ locality: string; chargePaise: number; freeAbovePaise: number }[]> {

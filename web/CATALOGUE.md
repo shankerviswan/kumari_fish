@@ -16,6 +16,8 @@ Payload still owns only `users` and `media`. This milestone does not add a Paylo
 
 Stock on the storefront is calculated as `on_hand - reserved - committed`. The pages never update those counters. Reservations still go through checkout and `apply_inventory`.
 
+A PIN check lists the served localities for that PIN. Delivery is confirmed only after the customer chooses one of those localities. An active combo with no components is not offered.
+
 Tamil rows are a draft for the owner to review. When a Tamil field is missing, the screen shows the English field. Tanglish is not shown.
 
 "Cleaned" is not built. It is still undecided whether that is a label or a size.
