@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="Sample photo of fish pickle">
+  <rect width="640" height="480" fill="#E4D3BE"/>
+  <rect x="250" y="120" width="150" height="220" rx="18" fill="#F4E7D4" stroke="#A64B22" stroke-width="8"/>
+  <rect x="270" y="180" width="110" height="120" rx="8" fill="#C4652D"/>
+  <text x="32" y="440" fill="#5A6A72" font-family="sans-serif" font-size="22">Sample photo</text>
+</svg>
