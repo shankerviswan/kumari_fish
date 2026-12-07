@@ -1,0 +1,31 @@
+# Kumari Fish Market: summary for AI review (7 Dec 2026)
+
+## What this is
+Online store for Karuvadu (dried fish) and Fish Oorugai (pickle). Local delivery in selected Kanyakumari areas first, courier later. Guest checkout, Razorpay and COD, WhatsApp orders entered by the owner, English and Tamil. Everything configurable from admin. Design is approved before any app code.
+
+## What we did
+1. Reviewed the first plan; added combos, one coupon type, named delivery zones, slots, configurable settings (Plan V2).
+2. Wrote Release 1 spec, architecture notes, state transitions, handover and a design prompt (v2.1).
+3. Designed three home concepts; owner picked one. Reviewed other shops and applied UI/UX fixes (PIN check, steppers, sticky cart bar, sold-out handling, combo savings, packing steps).
+4. Built Home (mobile English, Tamil, desktop) and Product pages (same three).
+5. Assessed Grok's review; applied its state and spec fixes to the docs (AwaitingConfirmation for COD, late payments flagged NeedsReview, FailedDelivery rules, expiry job, Received stock movement, concurrent slot and coupon limits, owner email alert, HSN and tax fields, CA-approved billing).
+6. Designed Cart, Checkout and Order status (mobile English).
+
+## Design decisions
+- No login; order status via private secure link.
+- COD from new customers (phone with no earlier delivered order) needs owner confirmation.
+- Free delivery threshold, slots, hold time are settings, not code.
+- Placeholders such as [Locality 1] and ₹XXX are intentional until real data arrives.
+
+## Pending
+- Cart, Checkout, Order status in Tamil and desktop; cart links from Tamil and desktop home and product pages.
+- Buttons and states of the new three screens not yet click-tested (preview limitation).
+- Six older screenshots still show no sticky bar.
+- Blog and video section design (later).
+- Technical proof-of-concept (Razorpay, atomic combo stock, zone charges, hold expiry, last-item race) before coding.
+- Owner inputs: verify Tamil wording, "Cleaned" as label or size variant, delivery areas and PINs, charges, free-delivery amount, cut-off time, FSSAI number, packing method, product photos, CA billing method.
+
+## Questions for the reviewer
+- Is the state model complete (STATE_TRANSITIONS.md)?
+- Any gaps in the checkout flow, COD confirmation, or the order status page?
+- Any risks in the pricing order or inventory rules?
