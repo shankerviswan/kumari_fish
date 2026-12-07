@@ -42,3 +42,5 @@ PIN 123456 on the home page gives a locality choice. On the product page any 6-d
 Sources in `source/` (CartMobile, CheckoutMobile, OrderStatusMobile). Screenshots 07 to 09 in `screens/`. Home and Product mobile now link to the cart. Tamil and desktop versions are still to do. Buttons were not click-tested in the preview, so test them in the prototype.
 
 Update 7 Dec 2026: language dropdown (mobile screens), optional usual price on the product page, rating and Report a problem on Order status (Delivered state). Owner reviewed and approved the mobile English flow.
+
+Added AdminDesktop.dc.html (first draft of the owner admin: orders, products and stock, delivery zones and slots, combos and coupon, ratings, settings).
