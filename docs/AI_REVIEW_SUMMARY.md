@@ -12,7 +12,8 @@ Online store for Karuvadu (dried fish) and Fish Oorugai (pickle). Local delivery
 6. Designed Cart, Checkout and Order status (mobile English).
 7. Added language dropdown (English, Tamil, Tanglish soon), optional usual price with savings, rating after delivery, and Report a problem. Removed footer spare space (the sticky bar did not overlap).
 8. Added Tamil Cart, Checkout and Order status (wording needs native review).
-9. Owner reviewed the screens and said they look OK (7 Dec 2026).
+9. Added desktop Cart, Checkout and Order status (two-column layout with a sticky summary), language dropdown and cart links on desktop Home and Product.
+10. Owner reviewed the screens and said they look OK (7 Dec 2026).
 
 ## Design decisions
 - No login; order status via private secure link.
@@ -21,7 +22,7 @@ Online store for Karuvadu (dried fish) and Fish Oorugai (pickle). Local delivery
 - Placeholders such as [Locality 1] and ₹XXX are intentional until real data arrives.
 
 ## Pending
-- Cart, Checkout, Order status on desktop; cart links and language dropdown on desktop pages; Tamil product page bottom bar link to the cart.
+- Tamil product page bottom bar link to the cart; desktop Tamil screens (cart, checkout, status) not built.
 - Real Tanglish and later Malayalam as translation data.
 - Admin design (products, zones, slots, coupons, orders, reviews) not started.
 - Buttons and states of the new three screens not yet click-tested (preview limitation).

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Order status, desktop English</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Tamil:wght@400;600;700&amp;display=swap">
+<style>body{margin:0}a{color:#A64B22}a:hover{color:#8A3D1B}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;min-height:100vh;max-width:760px;margin:0 auto;background:#F8F3EB;color:#1F2A30;font-family:Inter,'Noto Sans Tamil',sans-serif;font-size:16px;line-height:1.5">
+
+<header style="display:flex;align-items:center;gap:8px;padding:8px 16px;background:#0F3A47;color:#F8F3EB">
+<a href="HomeDesktop.dc.html" style="flex:1;display:flex;flex-direction:column;justify-content:center;min-height:44px;line-height:1.2;color:#F8F3EB;text-decoration:none"><div style="font-size:19px;font-weight:700">Kumari</div><div style="font-size:12px;letter-spacing:2px">FISH MARKET</div></a>
+<details style="position:relative"><summary aria-label="Language" style="list-style:none;cursor:pointer;display:flex;align-items:center;gap:4px;min-width:44px;height:44px;padding:0 10px;box-sizing:border-box;border:1px solid #F8F3EB;border-radius:12px;color:#F8F3EB;font:600 14px Inter,'Noto Sans Tamil',sans-serif">EN <span aria-hidden="true">▾</span></summary><div style="position:absolute;right:0;top:48px;z-index:20;min-width:170px;border:1px solid #E6DFD4;border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(15,58,71,0.2)"><a href="OrderStatusDesktop.dc.html" style="display:flex;align-items:center;min-height:44px;padding:0 16px;color:#1F2A30;text-decoration:none;font:700 15px Inter,'Noto Sans Tamil',sans-serif;background:#F8F3EB">English ✓</a><a href="OrderStatusTamil.dc.html" lang="ta" style="display:flex;align-items:center;min-height:44px;padding:0 16px;color:#1F2A30;text-decoration:none;font:500 15px Inter,'Noto Sans Tamil',sans-serif;background:#FFFDF9">தமிழ் (Tamil)</a><div style="display:flex;align-items:center;min-height:44px;padding:0 16px;background:#FFFDF9;color:#5A6A72;font:500 15px Inter,sans-serif">Tanglish (soon)</div></div></details>
+</header>
+
+<nav aria-label="Steps" style="display:flex;align-items:center;gap:8px;padding:12px 16px 0;font-size:14px"><span style="color:#5A6A72">1 Cart</span><span aria-hidden="true" style="color:#5A6A72">›</span><span style="color:#5A6A72">2 Details</span><span aria-hidden="true" style="color:#5A6A72">›</span><strong style="color:#0F3A47">3 Done</strong></nav>
+
+<section style="display:flex;flex-direction:column;gap:16px;padding:12px 16px 16px">
+
+<div role="group" aria-label="Demo only: choose a state to preview" style="display:flex;flex-direction:column;gap:4px;padding:8px;border:1px dashed #5A6A72;border-radius:12px">
+<div style="font-size:12px;color:#5A6A72">Design preview only: switch the order state</div>
+<div style="display:flex;gap:4px"><sc-for list="{{ demos }}" as="d" hint-placeholder-count="4"><button aria-pressed="{{ d.on }}" onClick="{{ d.pick }}" style="{{ d.style }}">{{ d.label }}</button></sc-for></div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<div style="display:flex;align-items:center;gap:12px"><div aria-hidden="true" style="width:44px;height:44px;flex:none;border-radius:22px;background:#0F3A47;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F8F3EB" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+<div><h1 style="margin:0;font-size:22px;line-height:1.25;color:#0F3A47">{{ headline }}</h1><div style="font-size:14px;color:#5A6A72">Order <strong style="color:#1F2A30">KFM-[number]</strong></div></div></div>
+<p style="margin:0;color:#5A6A72">{{ message }}</p>
+</div>
+
+<section aria-label="Order progress" style="padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0 0 8px;font-size:18px">Order progress</h2>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column">
+<sc-for list="{{ steps }}" as="t" hint-placeholder-count="5">
+<li style="display:flex;gap:12px;min-height:44px"><div style="display:flex;flex-direction:column;align-items:center"><span aria-hidden="true" style="{{ t.dot }}">{{ t.mark }}</span><span aria-hidden="true" style="{{ t.line }}"></span></div><div style="padding-bottom:12px"><div style="{{ t.title }}">{{ t.label }}</div><div style="font-size:14px;color:#5A6A72">{{ t.note }}</div></div></li>
+</sc-for>
+</ol>
+</section>
+
+<section style="display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">Delivery</h2>
+<div><strong>Tomorrow, [date]</strong> · [Slot 1]</div>
+<div style="font-size:14px;color:#5A6A72">[Name]<br>[House, street and area], [Locality 1]<br>Phone: +91 [number]</div>
+</section>
+
+<section style="display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">Payment</h2>
+<div style="display:flex;justify-content:space-between;gap:12px"><span>{{ payMethod }}</span><strong style="{{ payStyle }}">{{ payStatus }}</strong></div>
+<div style="font-size:14px;color:#5A6A72">{{ payNote }}</div>
+</section>
+
+<section style="display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">Items</h2>
+<div style="display:flex;justify-content:space-between;gap:12px"><span>Karuvadu product 1 · 100g × 1</span><span>₹XXX</span></div>
+<div style="display:flex;justify-content:space-between;gap:12px"><span>Oorugai product 1 · 250g × 1</span><span>₹XXX</span></div>
+<div style="display:flex;justify-content:space-between;gap:12px"><span>Combo 1 × 1</span><span>₹XXX</span></div>
+<div style="display:flex;justify-content:space-between;color:#0F3A47"><span>Combo savings</span><span>−₹XX</span></div>
+<div style="display:flex;justify-content:space-between"><span>Delivery</span><span>₹XX</span></div>
+<div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid #E6DFD4;font-size:18px;font-weight:700"><span>Total</span><span>₹XXX</span></div>
+</section>
+
+<sc-if value="{{ delivered }}" hint-placeholder-val="{{ false }}"><section aria-label="Rate this order" style="display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">Rate this order</h2>
+<div role="group" aria-label="Star rating" style="display:flex;gap:4px"><sc-for list="{{ stars }}" as="st" hint-placeholder-count="5"><button aria-label="{{ st.aria }}" aria-pressed="{{ st.on }}" onClick="{{ st.pick }}" style="width:48px;height:48px;border:0;background:transparent;font-size:32px;line-height:1;color:{{ st.color }}">★</button></sc-for></div>
+<textarea aria-label="Comment (optional)" placeholder="Tell us about the taste, packing and delivery (optional)" style="min-height:80px;padding:10px;border:1px solid #5A6A72;border-radius:10px;font:16px Inter,sans-serif;background:#fff"></textarea>
+<button onClick="{{ sendRating }}" style="min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#fff;font:600 16px Inter,sans-serif">{{ rateLabel }}</button>
+<div style="font-size:14px;color:#5A6A72">Only people who ordered can rate. Reviews are shown on product pages only after we check them.</div>
+<div style="border-top:1px solid #E6DFD4;padding-top:8px"><strong>Something wrong with your order?</strong><div style="font-size:14px;color:#5A6A72;margin:4px 0 8px">Damaged, missing or wrong item? Report it within [24] hours with a photo.</div>
+<button style="min-height:48px;width:100%;border:1px solid #8A3D1B;border-radius:12px;background:transparent;color:#8A3D1B;font:600 16px Inter,sans-serif">Report a problem</button></div>
+</section></sc-if>
+
+<section style="display:flex;flex-direction:column;gap:8px">
+<button onClick="{{ copy }}" style="min-height:48px;border:1px solid #0F3A47;border-radius:12px;background:transparent;color:#0F3A47;font:600 16px Inter,sans-serif">{{ copyLabel }}</button>
+<div style="font-size:14px;color:#5A6A72">This page is private to you. Keep the link to check your order any time, no login needed.</div>
+<button style="min-height:48px;border:0;border-radius:12px;background:#25D366;color:#0F3A47;font:600 16px Inter,sans-serif">Ask about this order on WhatsApp</button>
+<sc-if value="{{ canCancel }}" hint-placeholder-val="{{ true }}"><div style="font-size:14px;color:#5A6A72">Need to change or cancel? Message us on WhatsApp before it is packed.</div></sc-if>
+<a href="HomeDesktop.dc.html" style="display:flex;align-items:center;justify-content:center;min-height:48px;color:#A64B22;font-weight:600">Continue shopping</a>
+</section>
+</section>
+
+<footer style="flex:1;padding:24px 16px;background:#0F3A47;color:#F8F3EB;font-size:14px"><div style="font-size:18px;font-weight:700">Kumari Fish Market</div><div style="margin-top:8px">[Business address] · [phone number]</div><div style="margin-top:8px">FSSAI Lic. No. [placeholder]</div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2300}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const demo = s.demo === undefined ? 0 : s.demo;
+const states = [
+{ tab: 'Paid online', head: 'Order confirmed', msg: 'Thank you. We have your payment and will pack your order for the slot you chose.', cur: 1, pay: ['Pay online', 'Paid', 'Payment received. A receipt is sent to your phone.'], cancel: true },
+{ tab: 'COD, to confirm', head: 'Order received', msg: 'We will call you on your number to confirm this cash on delivery order before packing. Please keep your phone on.', cur: 0, pay: ['Cash on delivery', 'Pay on delivery', 'Please keep the exact amount ready.'], cancel: true },
+{ tab: 'Out for delivery', head: 'On the way', msg: 'Your order is out for delivery and should reach you in your chosen slot.', cur: 3, pay: ['Pay online', 'Paid', 'Payment received.'], cancel: false },
+{ tab: 'Delivered', head: 'Delivered', msg: 'Your order has been delivered. We hope you enjoy it.', cur: 4, pay: ['Pay online', 'Paid', 'Payment received.'], cancel: false }
+];
+const cur = states[demo];
+const labels = [['Order placed', 'We have your order.'], ['Confirmed', 'Payment received or order confirmed.'], ['Packed', 'Packed and labelled.'], ['Out for delivery', 'On the way to you.'], ['Delivered', 'Delivered to your address.']];
+const steps = labels.map(([label, note], i) => {
+const done = i < cur.cur || (demo === 0 && i <= 1) || (demo === 1 && i === 0) || (demo === 2 && i <= 3 && i < 3);
+const now = demo === 1 ? i === 1 : demo === 2 ? i === 3 : false;
+const isDone = (demo === 0 && i <= 1) || (demo === 1 && i === 0) || (demo === 2 && i <= 2) || (demo === 3);
+const last = i === labels.length - 1;
+const dot = 'width:28px;height:28px;flex:none;box-sizing:border-box;border-radius:14px;display:flex;align-items:center;justify-content:center;font:700 14px Inter,sans-serif;' + (isDone ? 'background:#0F3A47;color:#F8F3EB;border:2px solid #0F3A47' : now ? 'background:#FFFDF9;color:#A64B22;border:3px solid #A64B22' : 'background:#FFFDF9;color:#5A6A72;border:2px solid #5A6A72');
+return {
+label: now ? label + ' (now)' : label,
+note: now && demo === 1 ? 'Waiting for our confirmation call.' : note,
+mark: isDone ? '✓' : String(i + 1),
+dot, line: last ? 'display:none' : 'width:2px;flex:1;min-height:16px;background:' + (isDone ? '#0F3A47' : '#5A6A72'),
+title: 'font-weight:' + (now || isDone ? '700' : '500') + ';color:' + (now ? '#A64B22' : '#1F2A30')
+};
+});
+return {
+demos: states.map((d, i) => ({ label: d.tab, on: i === demo, pick: () => this.setState({ demo: i }), style: 'flex:1;min-height:44px;padding:0 4px;border-radius:10px;font:600 12px Inter,sans-serif;color:#1F2A30;background:#FFFDF9;border:' + (i === demo ? '2px solid #0F3A47' : '1px solid #5A6A72') })),
+headline: cur.head, message: cur.msg, steps,
+payMethod: cur.pay[0], payStatus: cur.pay[1], payNote: cur.pay[2], payStyle: 'color:' + (cur.pay[1] === 'Paid' ? '#0F3A47' : '#8A3D1B'),
+canCancel: cur.cancel, delivered: demo === 3,
+stars: [1,2,3,4,5].map(n => ({ aria: n + ' star' + (n > 1 ? 's' : ''), on: (s.rating || 0) === n, color: n <= (s.rating || 0) ? '#A64B22' : '#5A6A72', pick: () => this.setState({ rating: n, sent: false }) })),
+sendRating: () => this.setState({ sent: true }), rateLabel: s.sent ? 'Thank you for rating' : 'Send rating',
+copy: () => this.setState({ copied: true }),
+copyLabel: s.copied ? 'Link copied' : 'Copy my order link'
+};
+}
+}
+</script>
+</body>
+</html>
