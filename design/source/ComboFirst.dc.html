@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home C, combo first</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Tamil:wght@400;600&amp;display=swap">
+<style>body{margin:0}a{color:#A64B22}a:hover{color:#8A3D1B}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;min-height:2940px;max-width:480px;margin:0 auto;background:#F8F3EB;color:#1F2A30;font-family:Inter,'Noto Sans Tamil',sans-serif;font-size:16px;line-height:1.5">
+
+<header style="display:flex;align-items:center;gap:8px;padding:8px 16px;background:#0F3A47;color:#F8F3EB">
+<div style="flex:1;line-height:1.2"><div style="font-size:19px;font-weight:700">Kumari</div><div style="font-size:12px;letter-spacing:2px">FISH MARKET</div></div>
+<div style="display:flex;border:1px solid #F8F3EB;border-radius:12px;overflow:hidden">
+<button aria-pressed="true" style="min-width:44px;height:44px;border:0;background:#F8F3EB;color:#0F3A47;font:600 14px Inter,sans-serif">EN</button>
+<button aria-pressed="false" lang="ta" style="min-width:58px;height:44px;border:0;background:transparent;color:#F8F3EB;font:600 14px 'Noto Sans Tamil',sans-serif">தமிழ்</button>
+</div>
+<button aria-label="Cart, 2 items" style="position:relative;width:44px;height:44px;border:0;background:transparent;color:#F8F3EB;padding:10px">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="16.5" cy="19.5" r="1.5"/></svg>
+<span style="position:absolute;top:2px;right:0;min-width:18px;height:18px;border-radius:9px;background:#F8F3EB;color:#0F3A47;font:700 11px/18px Inter,sans-serif">2</span>
+</button>
+</header>
+
+<div style="display:flex;align-items:center;gap:12px;padding:8px 16px;background:#FFFDF9;border-bottom:1px solid #E6DFD4">
+<span style="flex:1;font-size:14px">Home delivery in selected Kanyakumari areas</span>
+<a href="#delivery" style="display:flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;white-space:nowrap">Check your area</a>
+</div>
+
+<section style="display:flex;flex-direction:column;gap:16px;padding:16px">
+<h1 style="margin:0;font-size:30px;line-height:1.2;color:#0F3A47">A Taste of Our Coast</h1>
+<p style="margin:0;color:#5A6A72">Karuvadu and Fish Oorugai, delivered to your home.</p>
+<article style="border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9;box-shadow:0 2px 8px rgba(15,58,71,0.08)">
+<div role="img" aria-label="Photo placeholder: combo 1" style="height:220px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:14px">Photo: Combo 1 contents</div>
+<div style="display:flex;flex-direction:column;gap:12px;padding:16px">
+<h2 style="margin:0;font-size:20px">Combo 1</h2>
+<div style="color:#5A6A72">Karuvadu product 1 + Oorugai product 1</div>
+<div style="font-size:20px;font-weight:700">₹XXX <span style="font-size:14px;font-weight:400;color:#5A6A72">sample price</span></div>
+<a href="#bestsellers" style="display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 28px;border-radius:12px;background:#A64B22;color:#FFFFFF;font-weight:600;text-decoration:none">Shop now</a>
+<button style="min-height:48px;border:2px solid #A64B22;border-radius:12px;background:transparent;color:#A64B22;font:600 16px Inter,sans-serif">Add to cart</button>
+</div>
+</article>
+</section>
+
+<section style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:16px;padding:16px">
+<div style="grid-column:1/-1"><h2 style="margin:0;font-size:22px">More ready-made combos</h2><div style="font-size:14px;color:#5A6A72">Sample prices, to be confirmed</div></div>
+<article style="display:flex;flex-direction:column;border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9"><div role="img" aria-label="Photo placeholder: combo 2" style="height:104px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:13px">Photo</div><div style="flex:1;display:flex;flex-direction:column;gap:8px;padding:12px"><h3 style="margin:0;font-size:16px">Combo 2</h3><div style="flex:1;font-size:14px;color:#5A6A72">Oorugai product 1 + Oorugai product 2</div><div style="font-weight:700">₹XXX</div><button style="min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 15px Inter,sans-serif">Add to cart</button></div></article>
+<article style="display:flex;flex-direction:column;border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9"><div role="img" aria-label="Photo placeholder: combo 3" style="height:104px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:13px">Photo</div><div style="flex:1;display:flex;flex-direction:column;gap:8px;padding:12px"><h3 style="margin:0;font-size:16px">Combo 3</h3><div style="flex:1;font-size:14px;color:#5A6A72">Karuvadu products 1 and 2 + Oorugai product 1</div><div style="font-weight:700">₹XXX</div><button style="min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 15px Inter,sans-serif">Add to cart</button></div></article>
+</section>
+
+<section style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:16px;padding:16px">
+<h2 style="grid-column:1/-1;margin:0;font-size:22px">Shop by category</h2>
+<a href="#bestsellers" style="display:block;border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9;color:#1F2A30;text-decoration:none"><div role="img" aria-label="Photo placeholder: karuvadu" style="height:120px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:13px">Photo: karuvadu</div><div style="padding:12px;font-weight:600">Karuvadu</div></a>
+<a href="#bestsellers" style="display:block;border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9;color:#1F2A30;text-decoration:none"><div role="img" aria-label="Photo placeholder: fish oorugai" style="height:120px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:13px">Photo: oorugai</div><div style="padding:12px;font-weight:600">Fish Oorugai</div></a>
+</section>
+
+<section id="bestsellers" style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:16px;padding:16px">
+<div style="grid-column:1/-1"><h2 style="margin:0;font-size:22px">Bestsellers</h2><div style="font-size:14px;color:#5A6A72">Sample products and prices</div></div>
+<article style="display:flex;flex-direction:column;border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9"><div role="img" aria-label="Photo placeholder: karuvadu product 1" style="height:120px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:13px">Photo</div><div style="display:flex;flex-direction:column;gap:8px;padding:12px"><h3 style="margin:0;font-size:16px;line-height:1.35;min-height:44px">Karuvadu product 1</h3><div style="display:flex;gap:8px"><button aria-pressed="true" style="flex:1;height:44px;border:2px solid #0F3A47;border-radius:10px;background:#FFFDF9;color:#1F2A30;font:600 14px Inter,sans-serif">250g</button><button aria-pressed="false" style="flex:1;height:44px;border:1px solid #5A6A72;border-radius:10px;background:#FFFDF9;color:#1F2A30;font:400 14px Inter,sans-serif">500g</button></div><div style="font-weight:700">₹XXX</div><button style="min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 16px Inter,sans-serif">Add</button></div></article>
+<article style="display:flex;flex-direction:column;border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9"><div role="img" aria-label="Photo placeholder: karuvadu product 2" style="height:120px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:13px">Photo</div><div style="display:flex;flex-direction:column;gap:8px;padding:12px"><h3 style="margin:0;font-size:16px;line-height:1.35;min-height:44px">Karuvadu product 2</h3><div style="display:flex;gap:8px"><button disabled="disabled" style="flex:1;height:44px;border:1px dashed #5A6A72;border-radius:10px;background:#F8F3EB;color:#5A6A72;font:400 14px Inter,sans-serif">250g</button><button disabled="disabled" style="flex:1;height:44px;border:1px dashed #5A6A72;border-radius:10px;background:#F8F3EB;color:#5A6A72;font:400 14px Inter,sans-serif">500g</button></div><div style="font-weight:700">₹XXX</div><button disabled="disabled" style="min-height:48px;border:1px solid #5A6A72;border-radius:12px;background:#E6DFD4;color:#1F2A30;font:600 14px Inter,sans-serif">Out of stock</button></div></article>
+<article style="display:flex;flex-direction:column;border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9"><div role="img" aria-label="Photo placeholder: oorugai product 1" style="height:120px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:13px">Photo</div><div style="display:flex;flex-direction:column;gap:8px;padding:12px"><h3 style="margin:0;font-size:16px;line-height:1.35;min-height:44px">Oorugai product 1</h3><div style="display:flex;gap:8px"><button aria-pressed="true" style="flex:1;height:44px;border:2px solid #0F3A47;border-radius:10px;background:#FFFDF9;color:#1F2A30;font:600 14px Inter,sans-serif">250g</button><button aria-pressed="false" style="flex:1;height:44px;border:1px solid #5A6A72;border-radius:10px;background:#FFFDF9;color:#1F2A30;font:400 14px Inter,sans-serif">500g</button></div><div style="font-weight:700">₹XXX</div><button style="min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 16px Inter,sans-serif">Add</button></div></article>
+<article style="display:flex;flex-direction:column;border:1px solid #E6DFD4;border-radius:16px;overflow:hidden;background:#FFFDF9"><div role="img" aria-label="Photo placeholder: oorugai product 2" style="height:120px;background:#E6DFD4;display:flex;align-items:center;justify-content:center;font-size:13px">Photo</div><div style="display:flex;flex-direction:column;gap:8px;padding:12px"><h3 style="margin:0;font-size:16px;line-height:1.35;min-height:44px">Oorugai product 2</h3><div style="display:flex;gap:8px"><button aria-pressed="true" style="flex:1;height:44px;border:2px solid #0F3A47;border-radius:10px;background:#FFFDF9;color:#1F2A30;font:600 14px Inter,sans-serif">250g</button><button aria-pressed="false" style="flex:1;height:44px;border:1px solid #5A6A72;border-radius:10px;background:#FFFDF9;color:#1F2A30;font:400 14px Inter,sans-serif">500g</button></div><div style="font-weight:700">₹XXX</div><button style="min-height:48px;border:0;border-radius:12px;background:#A64B22;color:#FFFFFF;font:600 16px Inter,sans-serif">Add</button></div></article>
+</section>
+
+<section id="delivery" style="display:flex;flex-direction:column;gap:12px;margin:16px;padding:16px;border:1px solid #E6DFD4;border-radius:16px;background:#FFFDF9">
+<h2 style="margin:0;font-size:18px">Home delivery in selected Kanyakumari areas</h2>
+<div style="color:#5A6A72">Free delivery above ₹XXX (placeholder)</div>
+<button style="min-height:48px;border:0;border-radius:12px;background:#25D366;color:#0F3A47;font:600 16px Inter,sans-serif">Ask on WhatsApp</button>
+</section>
+
+<footer style="flex:1;margin-top:16px;padding:24px 16px;background:#0F3A47;color:#F8F3EB">
+<div style="font-size:18px;font-weight:700">Kumari Fish Market</div>
+<nav aria-label="Footer" style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));column-gap:16px;margin-top:8px">
+<a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">About</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">Contact</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">FAQ</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">Delivery policy</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">Refund policy</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">Privacy</a><a href="#delivery" style="display:flex;align-items:center;min-height:44px;color:#F8F3EB">Terms</a>
+</nav>
+<div style="margin-top:12px;font-size:14px">FSSAI Lic. No. [placeholder]</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2940}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>
