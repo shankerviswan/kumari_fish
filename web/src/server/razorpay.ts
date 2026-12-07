@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { DomainError } from "./errors.ts";
+import { DomainError } from "./errors";
 
 export function checkoutSignature(orderId: string, paymentId: string, secret: string): string {
   return createHmac("sha256", secret).update(`${orderId}|${paymentId}`).digest("hex");

@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { PATCH } from "../../src/app/api/orders/[id]/route.ts";
-import { POST as transitionPost } from "../../src/app/api/orders/transitions/route.ts";
-import { closePool, getPool, withTx } from "../../src/server/db.ts";
-import { DomainError } from "../../src/server/errors.ts";
-import { assertSafeResetTarget } from "../../src/server/guard.ts";
-import { checkout } from "../../src/server/checkout.ts";
-import { applyInventory, writeAudit } from "../../src/server/inventory.ts";
-import { productName, screenText } from "../../src/server/i18n.ts";
-import { attachGatewayOrder, handleWebhook } from "../../src/server/payments.ts";
-import { webhookSignature } from "../../src/server/razorpay.ts";
-import { transitionOrder } from "../../src/server/transitions.ts";
-import { resetAndSeed } from "./seed.ts";
+import { PATCH } from "../../src/app/api/orders/[id]/route";
+import { POST as transitionPost } from "../../src/app/api/orders/transitions/route";
+import { closePool, getPool, withTx } from "../../src/server/db";
+import { DomainError } from "../../src/server/errors";
+import { assertSafeResetTarget } from "../../src/server/guard";
+import { checkout } from "../../src/server/checkout";
+import { applyInventory, writeAudit } from "../../src/server/inventory";
+import { releaseExpiredCodHolds, releaseExpiredOnlineHolds } from "../../src/server/jobs";
+import { productName, screenText } from "../../src/server/i18n";
+import { attachGatewayOrder, handleWebhook } from "../../src/server/payments";
+import { webhookSignature } from "../../src/server/razorpay";
+import { transitionOrder } from "../../src/server/transitions";
+import { resetAndSeed } from "./seed";
 
 const secret = "poc-webhook-secret";
 
@@ -86,9 +87,9 @@ test("direct order writes are rejected", async () => {
   assert.equal(order.rows[0].status, "AwaitingConfirmation");
   const routeResponse = await transitionPost(new Request("http://local/api/orders/transitions", {
     method: "POST",
-    body: JSON.stringify({ orderId: created.orderId, to: "Delivered", actor: "intruder" }),
+    body: JSON.stringify({ orderId: created.orderId, to: "Confirmed", actor: "intruder" }),
   }));
-  assert.equal(routeResponse.status, 409);
+  assert.equal(routeResponse.status, 401);
   const after = await getPool().query("SELECT status FROM orders WHERE id = $1", [created.orderId]);
   assert.equal(after.rows[0].status, "AwaitingConfirmation");
 });
@@ -129,6 +130,118 @@ test("fake gateway duplicate and late capture", async () => {
     [String(late.orderId)],
   );
   assert.equal(Number(audit.rows[0].count), 1);
+});
+
+test("a wrong client total is rejected", async () => {
+  const ids = await resetAndSeed();
+  const before = await stock(ids.nethili250);
+  await assert.rejects(
+    () => checkout(guest(ids, { phone: "9000000009", clientTotalPaise: 1 })),
+    (error: unknown) => error instanceof DomainError && error.code === "TOTAL",
+  );
+  assert.deepEqual(await stock(ids.nethili250), before);
+  const orders = await getPool().query("SELECT count(*)::int AS count FROM orders");
+  assert.equal(Number(orders.rows[0].count), 0);
+});
+
+test("COD confirmation deadline is enforced", async () => {
+  const ids = await resetAndSeed();
+  const open = await checkout(guest(ids, { phone: "9000000011" }));
+  await withTx((client) => transitionOrder(client, {
+    orderId: open.orderId,
+    to: "Confirmed",
+    actor: "owner@example.com",
+    reason: "confirmed in time",
+  }));
+  const confirmed = await stock(ids.nethili250);
+  assert.equal(confirmed.committed, 1);
+
+  const expired = await checkout(guest(ids, { phone: "9000000012" }));
+  await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [expired.orderId]);
+  await assert.rejects(
+    () => withTx((client) => transitionOrder(client, {
+      orderId: expired.orderId,
+      to: "Confirmed",
+      actor: "owner@example.com",
+      reason: "too late",
+    })),
+    (error: unknown) => error instanceof DomainError && error.code === "HOLD",
+  );
+  const released = await releaseExpiredCodHolds();
+  assert.equal(released, 1);
+  const row = await getPool().query("SELECT status FROM orders WHERE id = $1", [expired.orderId]);
+  assert.equal(row.rows[0].status, "Cancelled");
+  const after = await stock(ids.nethili250);
+  assert.equal(after.reserved, 0);
+  assert.equal(after.committed, 1);
+});
+
+test("reconfirm reacquires stock at the frozen total", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const late = await checkout(guest(ids, { phone: "9000000013", channel: "online" }));
+  await attachGatewayOrder(late.orderId, "order_reconfirm");
+  await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [late.orderId]);
+  const body = capture("evt_reconfirm", "pay_reconfirm", "order_reconfirm", late.totalPaise);
+  await handleWebhook(body, webhookSignature(body, secret), secret);
+  await getPool().query("UPDATE variants SET price_paise = 1 WHERE id = $1", [ids.nethili250]);
+  await withTx((client) => transitionOrder(client, {
+    orderId: late.orderId,
+    to: "Confirmed",
+    actor: "owner@example.com",
+    reason: "stock and slot available again",
+  }));
+  const row = await getPool().query<{ status: string; total_paise: number; needs_review: boolean }>(
+    "SELECT status, total_paise, needs_review FROM orders WHERE id = $1",
+    [late.orderId],
+  );
+  assert.equal(row.rows[0].status, "Confirmed");
+  assert.equal(row.rows[0].needs_review, false);
+  assert.equal(row.rows[0].total_paise, late.totalPaise);
+  assert.equal((await stock(ids.nethili250)).committed, 1);
+
+  const blocked = await checkout(guest(ids, { phone: "9000000014", channel: "online" }));
+  await attachGatewayOrder(blocked.orderId, "order_short");
+  await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [blocked.orderId]);
+  const shortBody = capture("evt_short", "pay_short", "order_short", blocked.totalPaise);
+  await handleWebhook(shortBody, webhookSignature(shortBody, secret), secret);
+  await getPool().query(
+    "UPDATE variants SET on_hand = 1, reserved = 0, committed = 1 WHERE id = $1",
+    [ids.nethili250],
+  );
+  await assert.rejects(
+    () => withTx((client) => transitionOrder(client, {
+      orderId: blocked.orderId,
+      to: "Confirmed",
+      actor: "owner@example.com",
+      reason: "no stock",
+    })),
+    (error: unknown) => error instanceof DomainError && error.code === "STOCK",
+  );
+  const still = await getPool().query("SELECT status, needs_review FROM orders WHERE id = $1", [blocked.orderId]);
+  assert.equal(still.rows[0].status, "Cancelled");
+  assert.equal(still.rows[0].needs_review, true);
+});
+
+test("a mismatched capture is not expired as a failed payment", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const created = await checkout(guest(ids, { phone: "9000000015", channel: "online" }));
+  await attachGatewayOrder(created.orderId, "order_mismatch");
+  const body = capture("evt_mismatch", "pay_mismatch", "order_mismatch", created.totalPaise - 1);
+  const result = await handleWebhook(body, webhookSignature(body, secret), secret);
+  assert.equal(result.outcome, "mismatch");
+  await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [created.orderId]);
+  const released = await releaseExpiredOnlineHolds();
+  assert.equal(released, 0);
+  const row = await getPool().query(
+    "SELECT status, payment_status, needs_review FROM orders WHERE id = $1",
+    [created.orderId],
+  );
+  assert.equal(row.rows[0].status, "PendingPayment");
+  assert.equal(row.rows[0].payment_status, "Pending");
+  assert.equal(row.rows[0].needs_review, true);
+  assert.equal((await stock(ids.nethili250)).reserved, 1);
 });
 
 test("COD hold is capped by the slot cutoff and online payment stays off", async () => {
@@ -207,7 +320,6 @@ function guest(ids: Awaited<ReturnType<typeof resetAndSeed>>, over: Record<strin
     pin: "629001",
     slotId: ids.slot,
     channel: "cod" as const,
-    clientTotalPaise: 1,
     ...over,
   };
 }

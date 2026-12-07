@@ -1,10 +1,10 @@
 import type pg from "pg";
-import { withTx } from "./db.ts";
-import { DomainError } from "./errors.ts";
-import { applyInventory, lockVariants, sellable } from "./inventory.ts";
-import { newOrderToken, saveOrderToken } from "./orderLink.ts";
-import { quoteCart, type PriceLine } from "./pricing.ts";
-import { recordInitialStatus } from "./transitions.ts";
+import { getPool, withTx } from "./db";
+import { DomainError } from "./errors";
+import { applyInventory, lockVariants, sellable } from "./inventory";
+import { newOrderToken, saveOrderToken } from "./orderLink";
+import { quoteCart, type PriceLine } from "./pricing";
+import { recordInitialStatus } from "./transitions";
 
 export type CartLine =
   | { kind: "variant"; variantId: number; quantity: number }
@@ -142,6 +142,10 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
     if (quote.discountPaise === 0) {
       throw new DomainError("COUPON", "This coupon does not apply to the items in the cart.");
     }
+  }
+
+  if (input.clientTotalPaise !== undefined && input.clientTotalPaise !== quote.totalPaise) {
+    throw new DomainError("TOTAL", "The total changed. Refresh and try again.");
   }
 
   const activeInSlot = await countSlotOrders(client, slot.id);
@@ -403,7 +407,7 @@ async function isReturningCustomer(client: pg.PoolClient, phone: string): Promis
 }
 
 export async function comboIsAvailable(comboId: number): Promise<boolean> {
-  const { pool } = await import("./db.ts");
+  const pool = getPool();
   const result = await pool.query<{ short: boolean }>(
     `SELECT EXISTS (
        SELECT 1

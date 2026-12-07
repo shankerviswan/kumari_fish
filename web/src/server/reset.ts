@@ -1,7 +1,7 @@
 import pg from "pg";
-import { connectionString } from "./db.ts";
-import { assertSafeResetTarget } from "./guard.ts";
-import { applyAppMigrations } from "./migrate.ts";
+import { connectionString } from "./db";
+import { assertSafeResetTarget } from "./guard";
+import { applyAppMigrations } from "./migrate";
 
 const businessTables = [
   "extra_captures",

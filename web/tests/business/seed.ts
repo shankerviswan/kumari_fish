@@ -1,5 +1,5 @@
-import { getPool } from "../../src/server/db.ts";
-import { resetBusinessDatabase } from "../../src/server/reset.ts";
+import { getPool } from "../../src/server/db";
+import { resetBusinessDatabase } from "../../src/server/reset";
 
 export type SampleIds = {
   nethili: number;

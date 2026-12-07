@@ -30,7 +30,10 @@ cp .env.example .env
 # Set PAYLOAD_SECRET locally. Do not commit .env.
 npm install
 npm run migrate:app
+npm run payload migrate
+npm run typecheck
 npm test
+npm run build
 npm run dev
 ```
 
@@ -43,6 +46,8 @@ DATABASE_URL='postgresql://poc@/kumari_test?host=/opt/projects/kumari_fish/poc/.
 Tax figures in tests and the sample catalogue are fixtures. They are not a CA-approved billing method. The COD confirmation window is 3 hours and is capped by the slot cutoff. The order link lasts 30 days while the order is open and 7 days after delivery. Those are development examples stored in `settings`. How a customer recovers an expired link is still an open owner decision.
 
 Online payments are off by default. Automated payment tests use a fake signed webhook. PoC check 5, a real Razorpay test-mode order, stays blocked until test credentials exist.
+
+`POST /api/orders/transitions` requires a signed-in Payload user whose role is `owner` or `staff`. The audit actor is that user's email. There is no Docker Compose database. The Compose file only points back here so it does not start MongoDB.
 
 ## Not in this milestone
 

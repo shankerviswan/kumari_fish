@@ -1,4 +1,4 @@
-import { databaseName } from "./db.ts";
+import { databaseName } from "./db";
 
 const protectedDatabases = new Set(["kumari", "kumari_poc"]);
 

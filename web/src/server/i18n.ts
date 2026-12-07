@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { getPool } from "./db.ts";
+import { getPool } from "./db";
 
 export async function screenText(key: string, locale: string, client: pg.Pool | pg.PoolClient = getPool()): Promise<string> {
   const result = await client.query<{ value: string }>(

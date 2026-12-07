@@ -1,9 +1,9 @@
 import type pg from "pg";
-import { withTx } from "./db.ts";
-import { DomainError } from "./errors.ts";
-import { writeAudit } from "./inventory.ts";
-import { assertWebhookSignature } from "./razorpay.ts";
-import { lockOrder, transitionOrder } from "./transitions.ts";
+import { withTx } from "./db";
+import { DomainError } from "./errors";
+import { writeAudit } from "./inventory";
+import { assertWebhookSignature } from "./razorpay";
+import { lockOrder, transitionOrder } from "./transitions";
 
 type PaymentEntity = {
   id: string;

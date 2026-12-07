@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type pg from "pg";
-import { DomainError } from "./errors.ts";
+import { DomainError } from "./errors";
 
 export function newOrderToken(): string {
   return randomBytes(32).toString("base64url");
@@ -23,7 +23,7 @@ export async function saveOrderToken(
 }
 
 export async function readOrderByToken(token: string, now = new Date()) {
-  const { getPool } = await import("./db.ts");
+  const { getPool } = await import("./db");
   const result = await getPool().query<{
     order_id: number;
     status: string;

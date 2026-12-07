@@ -1,13 +1,23 @@
 import { NextResponse } from "next/server";
 import { withTx } from "../../../../server/db";
 import { DomainError } from "../../../../server/errors";
+import { requireStaffActor } from "../../../../server/staffAuth";
 import { transitionOrder } from "../../../../server/transitions";
 
 export async function POST(request: Request) {
+  let actor: string;
+  try {
+    actor = await requireStaffActor(request);
+  } catch (error) {
+    if (error instanceof DomainError && error.code === "AUTH") {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    throw error;
+  }
+
   const body = (await request.json()) as {
     orderId?: number;
     to?: string;
-    actor?: string;
     reason?: string;
     disposition?: "resaleable" | "damaged" | "hold";
   };
@@ -19,7 +29,7 @@ export async function POST(request: Request) {
       transitionOrder(client, {
         orderId: body.orderId as number,
         to: body.to as string,
-        actor: body.actor ?? "owner",
+        actor,
         reason: body.reason ?? "owner transition",
         disposition: body.disposition,
       }),

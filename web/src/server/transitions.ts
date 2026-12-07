@@ -1,6 +1,6 @@
 import type pg from "pg";
-import { DomainError } from "./errors.ts";
-import { applyInventory, lockVariants, writeAudit } from "./inventory.ts";
+import { DomainError } from "./errors";
+import { applyInventory, lockVariants, writeAudit } from "./inventory";
 
 const orderEdges: Record<string, string[]> = {
   PendingPayment: ["Confirmed", "Cancelled"],
@@ -29,6 +29,7 @@ type OrderRow = {
   total_paise: number;
   hold_kind: string;
   hold_until: Date | null;
+  gateway_order_id: string | null;
 };
 
 export async function lockOrder(client: pg.PoolClient, orderId: number): Promise<OrderRow> {
@@ -49,6 +50,7 @@ export async function transitionOrder(
     now?: Date;
   },
 ): Promise<void> {
+  const now = input.now ?? new Date();
   const order = await lockOrder(client, input.orderId);
   if (!canTransition(order.status, input.to, order.needs_review)) {
     throw new DomainError("TRANSITION", `Cannot move an order from ${order.status} to ${input.to}.`);
@@ -56,12 +58,21 @@ export async function transitionOrder(
   if (input.to === "Cancelled") {
     await releaseForCancel(client, order, input.disposition, input.actor);
   }
-  if (input.to === "Confirmed" && (order.status === "PendingPayment" || order.status === "AwaitingConfirmation")) {
+  if (input.to === "Confirmed" && order.status === "AwaitingConfirmation") {
+    if (order.hold_until && order.hold_until <= now) {
+      throw new DomainError("HOLD", "The confirmation window has closed.");
+    }
     await moveComponents(client, order.id, "confirm", "order confirmed", input.actor);
+  }
+  if (input.to === "Confirmed" && order.status === "PendingPayment") {
+    await moveComponents(client, order.id, "confirm", "order confirmed", input.actor);
+  }
+  if (input.to === "Confirmed" && order.status === "Cancelled") {
+    await reacquireForReconfirm(client, order, input.actor, now);
   }
   if (input.to === "Delivered") {
     await moveComponents(client, order.id, "deliver", "delivered", input.actor);
-    await refreshDeliveredLink(client, order.id, input.now ?? new Date());
+    await refreshDeliveredLink(client, order.id, now);
   }
   const paymentStatus =
     input.to === "Cancelled" && order.channel === "online" && order.payment_status === "Pending"
@@ -117,10 +128,47 @@ async function releaseForCancel(
   throw new DomainError("ORDER", "Confirmed stock needs a resaleable or damaged disposition.");
 }
 
+async function reacquireForReconfirm(client: pg.PoolClient, order: OrderRow, actor: string, now: Date) {
+  if (order.coupon_id) {
+    const coupon = await client.query<{ active: boolean; expires_at: Date | null; usage_limit: number }>(
+      `SELECT active, expires_at, usage_limit FROM coupons WHERE id = $1 FOR UPDATE`,
+      [order.coupon_id],
+    );
+    const row = coupon.rows[0];
+    if (!row?.active) throw new DomainError("COUPON", "This coupon is not valid.");
+    if (row.expires_at && row.expires_at <= now) throw new DomainError("COUPON", "This coupon has expired.");
+    const uses = await client.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM orders WHERE coupon_id = $1 AND status <> 'Cancelled'`,
+      [order.coupon_id],
+    );
+    if (Number(uses.rows[0].count) >= row.usage_limit) {
+      throw new DomainError("COUPON", "This coupon has reached its use limit.");
+    }
+  }
+
+  const slot = await client.query<{ capacity: number; cutoff_at: Date }>(
+    `SELECT capacity, cutoff_at FROM slots WHERE id = $1 FOR UPDATE`,
+    [order.slot_id],
+  );
+  const slotRow = slot.rows[0];
+  if (!slotRow) throw new DomainError("SLOT", "Choose a delivery slot.");
+  if (slotRow.cutoff_at <= now) throw new DomainError("SLOT", "This delivery slot is past its cut-off.");
+  const active = await client.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM orders WHERE slot_id = $1 AND status <> 'Cancelled'`,
+    [order.slot_id],
+  );
+  if (Number(active.rows[0].count) >= slotRow.capacity) {
+    throw new DomainError("SLOT", "This delivery slot is full.");
+  }
+
+  await moveComponents(client, order.id, "reserve", "reconfirm reservation", actor);
+  await moveComponents(client, order.id, "confirm", "reconfirm after review", actor);
+}
+
 async function moveComponents(
   client: pg.PoolClient,
   orderId: number,
-  type: "confirm" | "release" | "deliver" | "cancel_resaleable" | "damage_committed",
+  type: "reserve" | "confirm" | "release" | "deliver" | "cancel_resaleable" | "damage_committed",
   reason: string,
   actor: string,
 ) {
