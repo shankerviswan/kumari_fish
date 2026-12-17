@@ -3,33 +3,50 @@
 import Link from "next/link"
 import { useState } from "react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatRupees } from "@/lib/money"
-import type { ProductDetail, StoreCopy } from "@/server/catalogue"
+import type { ProductCard, ProductDetail, StoreCopy, VariantCard } from "@/server/catalogue"
 import { useCart } from "./cart-context"
 import { PinCheck } from "./pin-check"
+
+function gramsFromLabel(label: string): number | null {
+  const match = label.match(/(\d+)\s*g/i)
+  return match ? Number(match[1]) : null
+}
+
+function productSoldOut(variants: { sellable: number }[]): boolean {
+  return variants.length === 0 || variants.every((item) => item.sellable <= 0)
+}
+
+function labelOr(value: string | undefined, fallback: string) {
+  return value && value !== "nav.decrease" && value !== "nav.increase" ? value : fallback
+}
 
 export function ProductView({
   locale,
   copy,
   product,
+  related,
 }: {
   locale: "en" | "ta"
   copy: StoreCopy
   product: ProductDetail
+  related: ProductCard[]
 }) {
-  const cart = useCart()
   const text = copy.text
+  const soldOut = productSoldOut(product.variants)
   const first = product.variants.find((variant) => variant.sellable > 0) ?? product.variants[0]
   const [variantId, setVariantId] = useState(String(first?.id ?? ""))
-  const [quantity, setQuantity] = useState(1)
   const variant = product.variants.find((item) => String(item.id) === variantId) ?? first
-  const soldOut = !variant || variant.sellable <= 0
+  const grams = variant ? gramsFromLabel(variant.sizeLabel) : null
   const cutoff = product.cutoffAt
     ? new Intl.DateTimeFormat(locale === "ta" ? "ta-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(product.cutoffAt))
     : ""
+  const attributes = [
+    product.shelfLife ? { label: text["product.shelf"], value: product.shelfLife } : null,
+    product.saltNote ? { label: text["product.salt"], value: product.saltNote } : null,
+    product.packingNotes ? { label: text["product.packing"], value: product.packingNotes } : null,
+    product.ingredients ? { label: text["product.ingredients"], value: product.ingredients } : null,
+  ].filter((item): item is { label: string; value: string } => item !== null)
   const sections = [
     [text["product.ingredients"], product.ingredients],
     [text["product.salt"], product.saltNote],
@@ -39,36 +56,66 @@ export function ProductView({
   ].filter((section): section is [string, string] => Boolean(section[1]))
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6">
-      <Link href={`/${locale}#${product.categorySlug}`} className="text-sm text-primary">{text["product.back"]}</Link>
-      <div className="grid gap-6 md:grid-cols-2 [&>*]:min-w-0">
-        <img src={product.imagePath ?? "/catalogue/nethili.svg"} alt="" className="aspect-square w-full max-w-full rounded-2xl object-cover" />
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-3xl text-balance text-ink">{product.name}</h1>
-            {product.label ? <Badge variant="outline" className="h-auto whitespace-normal">{product.label}</Badge> : null}
+    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-5 md:gap-8 md:px-6 md:py-8">
+      <Link href={`/${locale}`} className="inline-flex min-h-11 items-center text-sm font-bold text-ink">
+        {text["product.back"]}
+      </Link>
+
+      <section className="grid items-start gap-6 lg:grid-cols-[minmax(0,460px)_1fr] lg:gap-10">
+        <div className="flex flex-col gap-3 lg:sticky lg:top-20">
+          <div className="relative aspect-[4/5] overflow-hidden rounded-2xl border-2 border-border bg-muted">
+            <img
+              src={product.imagePath ?? "/catalogue/nethili.svg"}
+              alt={product.name}
+              className={soldOut ? "h-full w-full object-cover opacity-40 grayscale" : "h-full w-full object-cover"}
+            />
+            {soldOut ? (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-muted/35 p-3">
+                <span className="rounded-full border-2 border-card bg-destructive px-4 py-1.5 text-xs font-bold tracking-wider text-card uppercase">
+                  Sold out
+                </span>
+              </div>
+            ) : null}
           </div>
-          {product.summary ? <p className="text-muted-foreground">{product.summary}</p> : null}
-          <div className="flex flex-col gap-2">
-            <p className="text-sm">{text["product.packSize"]}</p>
-            <ToggleGroup
-              type="single"
-              value={variantId}
-              onValueChange={(value) => { if (value) setVariantId(value) }}
-              variant="outline"
-              className="flex-wrap justify-start"
-            >
-              {product.variants.map((item) => (
-                <ToggleGroupItem key={item.id} value={String(item.id)} disabled={item.sellable <= 0} className="min-h-11">
-                  {item.sizeLabel} {formatRupees(item.pricePaise)}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-5">
+          <div>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              {product.label ? (
+                <span className="inline-block rounded-full border border-turmeric bg-secondary px-3 py-1 text-[11px] font-bold text-ink">
+                  {product.label}
+                </span>
+              ) : null}
+              {soldOut ? (
+                <span className="inline-block rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1 text-[11px] font-bold text-destructive">
+                  Back soon
+                </span>
+              ) : null}
+            </div>
+            <h1 className="font-heading text-2xl leading-snug font-bold text-balance text-ink lg:text-3xl">{product.name}</h1>
+            {product.altName ? (
+              <p className="mt-0.5 text-base font-semibold text-muted-foreground">{product.altName}</p>
+            ) : null}
+            {product.summary ? <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{product.summary}</p> : null}
           </div>
-          <p>{soldOut ? text["home.outOfStock"] : text["product.inStock"]}</p>
-          {cutoff ? <p className="text-sm text-muted-foreground">{text["product.cutoff"]} {cutoff}</p> : null}
+
+          <AttributeGrid attributes={attributes} />
+
           <div className="flex flex-col gap-2">
-            <p className="text-sm">{text["product.deliverQuestion"]}</p>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-xs font-bold text-ink">{text["product.packSize"]}</span>
+              {variant && grams ? (
+                <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+                  {formatRupees(Math.round((variant.pricePaise / grams) * 100))} / 100g
+                </span>
+              ) : null}
+            </div>
+            <SizeChips variants={product.variants} selectedId={variant ? String(variant.id) : ""} onSelect={setVariantId} />
+          </div>
+
+          <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
+            <p className="text-xs font-bold text-ink">{text["product.deliverQuestion"]}</p>
             <PinCheck
               label={text["home.pinLabel"]}
               action={text["home.pinCheck"]}
@@ -78,34 +125,235 @@ export function ProductView({
               localityNo={text["home.pinLocalityNo"]}
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" className="size-11" onClick={() => setQuantity((value) => Math.max(1, value - 1))}>-</Button>
-            <span>{quantity}</span>
-            <Button variant="outline" className="size-11" onClick={() => setQuantity((value) => value + 1)}>+</Button>
-            <Button
-              className="min-h-12 h-auto flex-1 whitespace-normal"
-              disabled={soldOut || !variant}
-              onClick={() => {
-                if (!variant || soldOut) return
-                cart.add({ key: `variant-${variant.id}`, name: product.name, sizeLabel: variant.sizeLabel }, quantity)
-              }}
-            >
-              {soldOut ? text["home.outOfStock"] : `${text["product.add"]} ${variant ? formatRupees(variant.pricePaise * quantity) : ""}`}
-            </Button>
+
+          <PurchaseBox
+            copy={copy}
+            productName={product.name}
+            imagePath={product.imagePath}
+            variant={variant}
+            soldOut={!variant || variant.sellable <= 0}
+          />
+          {cutoff ? <p className="text-sm text-muted-foreground">{text["product.cutoff"]} {cutoff}</p> : null}
+
+          {sections.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              {sections.map(([title, body]) => (
+                <Accordion key={title} type="single" collapsible className="rounded-xl border border-border bg-card px-4">
+                  <AccordionItem value={title} className="border-b-0 not-last:border-b-0">
+                    <AccordionTrigger className="min-h-11 text-xs font-bold text-ink hover:no-underline">{title}</AccordionTrigger>
+                    <AccordionContent className="text-sm leading-relaxed text-muted-foreground">{body}</AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      {related.length > 0 ? (
+        <section aria-label="Also in the shop" className="flex flex-col gap-3 border-t border-border pt-6">
+          <h2 className="font-heading text-lg font-bold text-ink">Also in the shop</h2>
+          <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0 xl:grid-cols-3">
+            {related.map((item) => (
+              <RelatedCard key={item.id} locale={locale} copy={copy} product={item} />
+            ))}
           </div>
-          <Button asChild variant="secondary" className="min-h-12 h-auto whitespace-normal bg-whatsapp text-ink hover:bg-whatsapp/90">
-            <a href={`https://wa.me/${copy.whatsappE164}`} target="_blank" rel="noreferrer">{text["product.whatsapp"]}</a>
-          </Button>
+        </section>
+      ) : null}
+    </main>
+  )
+}
+
+function RelatedCard({
+  locale,
+  copy,
+  product,
+}: {
+  locale: "en" | "ta"
+  copy: StoreCopy
+  product: ProductCard
+}) {
+  const cart = useCart()
+  const variant = product.variants.find((item) => item.sellable > 0)
+  if (!variant) return null
+  const quantity = cart.items.find((item) => item.key === `variant-${variant.id}`)?.quantity ?? 0
+
+  return (
+    <article className="flex w-[200px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl border-2 border-border bg-card lg:w-auto">
+      <div>
+        <Link href={`/${locale}/products/${product.slug}`} className="block aspect-[4/5] overflow-hidden border-b-2 border-border bg-muted">
+          <img src={product.imagePath ?? "/catalogue/nethili.svg"} alt={product.name} className="h-full w-full object-cover" />
+        </Link>
+        <div className="p-3">
+          <Link href={`/${locale}/products/${product.slug}`} className="block font-heading text-sm leading-snug font-bold text-ink">
+            {product.name}
+          </Link>
+          {product.altName ? <p className="mt-0.5 text-xs font-medium text-muted-foreground">{product.altName}</p> : null}
         </div>
       </div>
-      <Accordion type="multiple" className="rounded-2xl bg-card px-4 ring-1 ring-foreground/10">
-        {sections.map(([title, body]) => (
-          <AccordionItem key={title} value={title}>
-            <AccordionTrigger className="min-h-12 text-left">{title}</AccordionTrigger>
-            <AccordionContent>{body}</AccordionContent>
-          </AccordionItem>
-        ))}
-      </Accordion>
-    </main>
+      <div className="flex items-center justify-between gap-2 px-3 pb-3">
+        <span className="min-w-0 text-sm font-bold text-ink tabular-nums">
+          <span className="block truncate text-[11px] font-semibold text-muted-foreground">{variant.sizeLabel}</span>
+          {formatRupees(variant.pricePaise)}
+        </span>
+        {quantity === 0 ? (
+          <button
+            type="button"
+            className="min-h-11 rounded-full bg-ink px-4 text-xs font-bold text-card"
+            onClick={() => cart.add({ key: `variant-${variant.id}`, name: product.name, sizeLabel: variant.sizeLabel, pricePaise: variant.pricePaise, imagePath: product.imagePath }, 1)}
+          >
+            + {copy.text["home.add"]}
+          </button>
+        ) : (
+          <QuantityStepper
+            quantity={quantity}
+            decreaseLabel={labelOr(copy.text["nav.decrease"], "Decrease quantity")}
+            increaseLabel={labelOr(copy.text["nav.increase"], "Increase quantity")}
+            onChange={(next) => cart.setQuantity(`variant-${variant.id}`, next)}
+          />
+        )}
+      </div>
+    </article>
+  )
+}
+
+function AttributeGrid({ attributes }: { attributes: { label: string; value: string }[] }) {
+  if (attributes.length === 0) return null
+  return (
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      {attributes.map((attribute) => (
+        <div key={attribute.label} className="rounded-xl border border-border bg-card p-3" title={attribute.value}>
+          <div className="text-[11px] font-semibold text-muted-foreground">{attribute.label}</div>
+          <div className="mt-0.5 line-clamp-3 text-xs font-bold text-ink">{attribute.value}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function SizeChips({
+  variants,
+  selectedId,
+  onSelect,
+}: {
+  variants: VariantCard[]
+  selectedId: string
+  onSelect: (id: string) => void
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {variants.map((item) => {
+        const unavailable = item.sellable <= 0
+        const selected = String(item.id) === selectedId
+        return (
+          <button
+            key={item.id}
+            type="button"
+            disabled={unavailable}
+            aria-pressed={selected}
+            onClick={() => onSelect(String(item.id))}
+            className={
+              unavailable
+                ? "min-h-11 rounded-xl border border-border px-2 py-2 text-center text-muted-foreground line-through"
+                : selected
+                  ? "min-h-11 rounded-xl border-2 border-ink bg-turmeric px-2 py-2 text-center text-ink"
+                  : "min-h-11 rounded-xl border-2 border-border bg-card px-2 py-2 text-center text-ink hover:border-ink"
+            }
+          >
+            <span className="block text-xs font-bold">{item.sizeLabel}</span>
+            <span className="block text-[11px] font-semibold tabular-nums">{formatRupees(item.pricePaise)}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function PurchaseBox({
+  copy,
+  productName,
+  imagePath,
+  variant,
+  soldOut,
+}: {
+  copy: StoreCopy
+  productName: string
+  imagePath: string | null
+  variant: VariantCard | undefined
+  soldOut: boolean
+}) {
+  const cart = useCart()
+  const text = copy.text
+  const quantity = variant ? cart.items.find((item) => item.key === `variant-${variant.id}`)?.quantity ?? 0 : 0
+  const notify = variant
+    ? `https://wa.me/${copy.whatsappE164}?text=${encodeURIComponent(`Hi ${copy.brandName}, please notify me when ${productName} (${variant.sizeLabel}) is back in stock.`)}`
+    : `https://wa.me/${copy.whatsappE164}?text=${encodeURIComponent(`Hi ${copy.brandName}, please notify me when ${productName} is back in stock.`)}`
+
+  return (
+    <div
+      className={
+        soldOut
+          ? "flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-destructive bg-destructive/10 p-4"
+          : "flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-border bg-card p-4"
+      }
+    >
+      <div>
+        {variant ? (
+          <div className={soldOut ? "text-xl font-bold text-muted-foreground tabular-nums" : "text-xl font-bold text-ink tabular-nums"}>
+            {formatRupees(variant.pricePaise)}
+          </div>
+        ) : null}
+        <div className={soldOut ? "text-[11px] font-semibold text-destructive" : "text-[11px] text-muted-foreground"}>
+          {variant ? `${variant.sizeLabel}${soldOut ? ` · ${text["home.outOfStock"]}` : ""}` : text["home.outOfStock"]}
+        </div>
+      </div>
+      {soldOut ? (
+        <a
+          href={notify}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-ink px-4 text-xs font-bold text-card"
+        >
+          Notify me on WhatsApp
+        </a>
+      ) : null}
+      {variant && !soldOut && quantity === 0 ? (
+        <button
+          type="button"
+          className="min-h-11 rounded-full bg-ink px-6 text-xs font-bold text-card"
+          onClick={() => cart.add({ key: `variant-${variant.id}`, name: productName, sizeLabel: variant.sizeLabel, pricePaise: variant.pricePaise, imagePath }, 1)}
+        >
+          {text["product.add"]}
+        </button>
+      ) : null}
+      {variant && !soldOut && quantity > 0 ? (
+        <QuantityStepper
+          quantity={quantity}
+          decreaseLabel={labelOr(text["nav.decrease"], "Decrease quantity")}
+          increaseLabel={labelOr(text["nav.increase"], "Increase quantity")}
+          onChange={(next) => cart.setQuantity(`variant-${variant.id}`, next)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function QuantityStepper({
+  quantity,
+  decreaseLabel,
+  increaseLabel,
+  onChange,
+}: {
+  quantity: number
+  decreaseLabel: string
+  increaseLabel: string
+  onChange: (quantity: number) => void
+}) {
+  return (
+    <div className="flex items-center overflow-hidden rounded-full border-2 border-ink bg-secondary">
+      <button type="button" className="min-h-11 min-w-11 font-bold text-ink" aria-label={decreaseLabel} onClick={() => onChange(quantity - 1)}>−</button>
+      <span className="min-w-6 text-center text-xs font-bold tabular-nums">{quantity}</span>
+      <button type="button" className="min-h-11 min-w-11 font-bold text-ink" aria-label={increaseLabel} onClick={() => onChange(quantity + 1)}>+</button>
+    </div>
   )
 }

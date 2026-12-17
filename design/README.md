@@ -32,6 +32,12 @@ Delivery localities, PIN codes, charges, free-delivery amount, cut-off time and 
 ## Demo behaviour only (not final rules)
 PIN 123456 on the home page gives a locality choice. On the product page any 6-digit PIN says "we deliver". Free delivery at three cart items is a demo; the real rule uses the order amount. Each screen keeps its own cart.
 
+## Launch design scope
+
+The owner admin handles website orders. Use the WhatsApp contact button for questions and order help. Keep order placement in website checkout.
+
+Review and ship English only. Hide the public language chooser and keep Tamil out of launch navigation and public routes. Preserve existing Tamil design references and shared translation infrastructure for later.
+
 ## Prototype status
 
 | Flow | Sources | Review status |
@@ -49,15 +55,15 @@ Confirm whether “Cleaned” is a product label or variant. The blog and video 
 - Show free-delivery progress from the discounted item total once the delivery zone is known. When the subtotal uses fixed combo prices, show combo savings as informational.
 - Verify delivery eligibility with a served locality and PIN pair and an unsupported pair. Checkout must block unsupported addresses.
 
-- Switch between English and Tamil from checkout without leaving the step or losing the cart, delivery selection or entered fields.
+- Walk through checkout and order status in English on mobile and desktop.
 - Show feedback when the chosen slot fills or the total changes before submission. Require review of any changed total before starting payment.
-- Walk through pending payment, failed attempt and retry, hold expiry, late-payment review, cancellation and refund. Show confirmation only after verified capture or COD confirmation as applicable.
+- Walk through pending payment, failed attempt and retry, hold expiry, late-payment review, cancellation and refund. Show confirmation only after verified capture. Omit COD from the launch design.
 - Show the copyable private status link after order creation and verify return access and the expired-link experience. Agree the link lifetime, expiry recovery and post-delivery reporting window together.
-- Verify that the admin can confirm new-customer COD orders, resolve late payments and record stock disposition after failed delivery.
+- Verify that the admin can find paid orders in To pack, handle payment review, and record stock disposition after failed delivery.
 
 ## Notes for the storefront build (design versus real rules)
 
-- The language dropdown shows "Tanglish (soon)". Build English and Tamil only; do not show Tanglish yet.
+- The prototype language dropdown is a reference for post-launch localization. Omit it from the English-only launch.
 - Product page: the optional usual price (crossed out, "Save ₹XX") and the line "Usual price shows only when the owner sets one..." are design notes. Do not build the usual price until its rules are agreed, and never show that note to customers.
 - Product page: the cooking video slot and "Goes well with" suggestion are optional. The blog and videos are later work.
 - PIN checks in the prototype are demos. The real check uses a locality and PIN pair from the delivery zone data and refuses unknown pairs.

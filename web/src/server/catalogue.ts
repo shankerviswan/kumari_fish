@@ -28,6 +28,8 @@ export type ProductCard = {
   categorySlug: string;
   imagePath: string | null;
   name: string;
+  /** Other-locale name for bilingual cards; null when missing or same as name. */
+  altName: string | null;
   summary: string | null;
   label: string | null;
   fellBack: boolean;
@@ -87,6 +89,8 @@ const textKeys = [
   "nav.cart",
   "nav.viewCart",
   "nav.items",
+  "nav.decrease",
+  "nav.increase",
   "footer.home",
   "footer.delivery",
   "footer.contact",
@@ -148,18 +152,24 @@ export async function listCatalogue(locale: Locale): Promise<{ products: Product
     category_slug: string | null;
     image_path: string | null;
     name: string;
+    alt_name: string | null;
     summary: string | null;
     label: string | null;
     fell_back: boolean;
   }>(
     `SELECT p.id, p.slug, p.category_slug, p.image_path,
             COALESCE(loc.name, en.name) AS name,
+            CASE
+              WHEN $1 = 'ta' THEN en.name
+              ELSE ta.name
+            END AS alt_name,
             COALESCE(loc.summary, en.summary) AS summary,
             COALESCE(loc.label, en.label) AS label,
             (loc.name IS NULL AND $1 <> 'en') AS fell_back
      FROM products p
      JOIN product_translations en ON en.product_id = p.id AND en.locale = 'en'
      LEFT JOIN product_translations loc ON loc.product_id = p.id AND loc.locale = $1
+     LEFT JOIN product_translations ta ON ta.product_id = p.id AND ta.locale = 'ta'
      ORDER BY p.id`,
     [locale],
   );
@@ -175,24 +185,28 @@ export async function listCatalogue(locale: Locale): Promise<{ products: Product
      FROM variants
      ORDER BY product_id, price_paise`,
   );
-  const productCards: ProductCard[] = products.rows.map((product) => ({
-    id: product.id,
-    slug: product.slug,
-    categorySlug: product.category_slug ?? "other",
-    imagePath: product.image_path,
-    name: product.name,
-    summary: product.summary,
-    label: product.label,
-    fellBack: product.fell_back,
-    variants: variants.rows
-      .filter((variant) => variant.product_id === product.id)
-      .map((variant) => ({
-        id: variant.id,
-        sizeLabel: variant.size_label,
-        pricePaise: variant.price_paise,
-        sellable: variant.sellable,
-      })),
-  }));
+  const productCards: ProductCard[] = products.rows.map((product) => {
+    const altName = product.alt_name && product.alt_name !== product.name ? product.alt_name : null;
+    return {
+      id: product.id,
+      slug: product.slug,
+      categorySlug: product.category_slug ?? "other",
+      imagePath: product.image_path,
+      name: product.name,
+      altName,
+      summary: product.summary,
+      label: product.label,
+      fellBack: product.fell_back,
+      variants: variants.rows
+        .filter((variant) => variant.product_id === product.id)
+        .map((variant) => ({
+          id: variant.id,
+          sizeLabel: variant.size_label,
+          pricePaise: variant.price_paise,
+          sellable: variant.sellable,
+        })),
+    };
+  });
 
   const combos = await getPool().query<{
     id: number;

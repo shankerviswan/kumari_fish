@@ -6,28 +6,26 @@ The project plan (`PROJECT_PLAN_V2.md`) governs anything not covered here.
 
 ## IN SCOPE
 
-- Products + variants (bilingual, photos, stock, sizes/prices)
+- Products + variants (English copy at launch, photos, stock, sizes/prices)
 - Fixed combos (2–3 max) with **atomic** stock deduction from components
 - One simple coupon type
 - Named delivery zones (locality + PIN → zone → charge / free threshold)
 - Delivery slots with capacity + cut-off
 - Guest checkout only
-- Razorpay (server-side verification + webhooks) + optional COD
-- WhatsApp orders entered by owner in admin (same inventory system)
+- Razorpay prepaid checkout with server-side verification and capture webhooks. COD is deferred.
+- Website checkout for all launch orders. Keep a WhatsApp contact button for questions and order help.
 - Essential admin + order status via private secure token
-- English default + Tamil switch (Tamil from the start)
-- One screen set with translation tables (no copied screens per language); product text stored per language in admin; fallback to English; more languages (Malayalam) and a Tanglish option (Tamil in English letters) can be added later as data
-- Owner email alert for each new order
+- English-only public storefront at launch, including checkout and order status. Launch navigation exposes English only.
+- Retain shared screens, translation tables, existing Tamil content, and English fallback. Tamil copy review and public language switching are post-launch work.
 - HSN and tax-rate fields per product
 - A billing method approved by the CA from the first sale
-- Show a copyable private order status link immediately after order creation. Customer email is optional. Agree the link lifetime and expired-link recovery before implementing order status.
+- Show a copyable private order status link immediately after order creation. Collect a mobile number and full street address for delivery. Do not require email. Agree the link lifetime and expired-link recovery before implementing order status.
 - Order rating after delivery (1 to 5 stars, comment; only buyers; shown publicly only after owner approval) and a "Report a problem" button with photo
 - Optional usual price (MRP) per size, shown crossed out with "Save ₹X" only when set; the charged price is always the selling price
-- Language chooser is a dropdown (English, Tamil; Tanglish and Malayalam later)
 
 ## OUT OF SCOPE (Release 2+)
 
-Build-your-own box, customer accounts, reviews, advanced promotions, batch tracking / FEFO inventory, automated invoicing (only if the CA accepts the interim billing method), courier, complex roles.
+COD, automated email and WhatsApp notifications, build-your-own box, customer accounts, reviews, advanced promotions, batch tracking / FEFO inventory, automated invoicing (only if the CA accepts the interim billing method), courier, complex roles.
 
 ## CORE RULES (non-negotiable)
 
@@ -52,6 +50,8 @@ See `STATE_TRANSITIONS.md` (single source for all states).
 ## ADDITIONAL RULES
 
 - Stock hold time is configurable (example: 15 minutes)
-- Owner must confirm COD orders from new customers before packing (`AwaitingConfirmation`)
-- Track order source: `web` or `whatsapp`
+- Use the admin **To pack** queue for orders with a verified matching capture. Handle refunds in the Razorpay dashboard at launch and reconcile the refund status in the app.
+- Keep public ordering disabled until a real Test Mode checkout and capture webhook pass. Retain the existing COD services and tests.
+- Make order submission and payment retries idempotent so a retry does not create a second order or reserve stock again.
+- Record launch orders with source `web`. Manual WhatsApp order entry is outside Release 1.
 - Combo is unavailable if any component lacks stock

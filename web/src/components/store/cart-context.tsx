@@ -7,6 +7,8 @@ export type CartItem = {
   name: string;
   sizeLabel: string;
   quantity: number;
+  pricePaise: number;
+  imagePath?: string | null;
 };
 
 type CartContextValue = {
@@ -31,7 +33,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (saved) {
       try {
         const parsed = JSON.parse(saved) as CartItem[];
-        if (Array.isArray(parsed)) setItems(parsed.filter((item) => item.quantity > 0));
+        // Lines saved before pricePaise existed are dropped so display totals stay finite.
+        if (Array.isArray(parsed)) {
+          setItems(
+            parsed.filter(
+              (item) =>
+                item
+                && typeof item.key === "string"
+                && item.quantity > 0
+                && typeof item.pricePaise === "number"
+                && Number.isFinite(item.pricePaise),
+            ),
+          );
+        }
       } catch {
         window.localStorage.removeItem(storageKey);
       }

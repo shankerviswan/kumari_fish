@@ -1,0 +1,451 @@
+"use client"
+
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useState } from "react"
+import { formatRupees } from "@/lib/money"
+import type { StoreCopy } from "@/server/catalogue"
+import { cartSubtotalPaise } from "./cart-view"
+import { type CartItem, useCart } from "./cart-context"
+
+type Slot = { id: number; name: string }
+
+export function CheckoutView({
+  locale,
+  copy,
+  slots,
+  freeAbovePaise = 0,
+  deliveryChargePaise = null,
+}: {
+  locale: "en" | "ta"
+  copy: StoreCopy
+  slots: Slot[]
+  freeAbovePaise?: number
+  deliveryChargePaise?: number | null
+}) {
+  const cart = useCart()
+  const router = useRouter()
+  const [name, setName] = useState("")
+  const [phone, setPhone] = useState("")
+  const [pin, setPin] = useState("")
+  const [localities, setLocalities] = useState<string[]>([])
+  const [locality, setLocality] = useState("")
+  const [slotId, setSlotId] = useState(String(slots[0]?.id ?? ""))
+  const [message, setMessage] = useState("")
+  const [pending, setPending] = useState(false)
+
+  const subtotal = cartSubtotalPaise(cart.items)
+  const delivery = deliveryAmountPaise(subtotal, freeAbovePaise, deliveryChargePaise)
+  const estimate = subtotal + (delivery ?? 0)
+  const selectedSlot = slots.find((slot) => String(slot.id) === slotId)
+  const cannotPlace = pending || slots.length === 0 || locality === ""
+  const deliveryDetail = delivery == null
+    ? "Delivery calculated at checkout"
+    : delivery === 0
+      ? "Free delivery"
+      : `${formatRupees(delivery)} delivery`
+  const barDetail = selectedSlot ? `${selectedSlot.name} · ${deliveryDetail}` : deliveryDetail
+
+  async function loadLocalities(nextPin: string) {
+    setLocality("")
+    const response = await fetch(`/api/delivery/check?pin=${encodeURIComponent(nextPin)}`)
+    const body = (await response.json()) as { localities?: { locality: string }[] }
+    setLocalities((body.localities ?? []).map((row) => row.locality))
+  }
+
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault()
+    if (cannotPlace) return
+    setMessage("")
+    const lines = cart.items.flatMap((item) => {
+      if (item.key.startsWith("variant-")) {
+        return [{ kind: "variant" as const, variantId: Number(item.key.slice("variant-".length)), quantity: item.quantity }]
+      }
+      if (item.key.startsWith("combo-")) {
+        return [{ kind: "combo" as const, comboId: Number(item.key.slice("combo-".length)), quantity: item.quantity }]
+      }
+      return []
+    })
+    setPending(true)
+    try {
+      const response = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          lines,
+          phone,
+          customerName: name,
+          locality,
+          pin,
+          slotId: Number(slotId),
+        }),
+      })
+      const body = (await response.json()) as { message?: string; token?: string }
+      if (!response.ok || !body.token) {
+        setMessage(body.message ?? "The order could not be placed.")
+        return
+      }
+      cart.items.forEach((item) => cart.setQuantity(item.key, 0))
+      router.push(`/${locale}/orders/${body.token}`)
+    } catch {
+      setMessage("The order could not be placed.")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-5 md:px-6 md:py-8">
+      <Link href={`/${locale}/cart`} className="inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-ink">
+        <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M15 18l-6-6 6-6" />
+        </svg>
+        Cart
+      </Link>
+      <h1 className="font-heading text-2xl font-bold text-ink lg:text-3xl">Checkout</h1>
+
+      {cart.items.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-border bg-card p-8 text-center">
+          <p className="text-sm font-medium text-muted-foreground">Your basket is empty.</p>
+          <Link href={`/${locale}`} className="inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-xs font-bold text-card">
+            Browse the shop
+          </Link>
+        </div>
+      ) : (
+        <form onSubmit={onSubmit} className="flex flex-col gap-6">
+          <div className="grid items-start gap-6 lg:grid-cols-[1fr_380px] lg:gap-8">
+            <div className="flex flex-col gap-4">
+            <OrderSummary items={cart.items} />
+            <ContactFields name={name} phone={phone} onName={setName} onPhone={setPhone} />
+            <DeliverToFields
+              pinLabel={copy.text["home.pinLabel"]}
+              localityLabel={copy.text["home.pinChoose"]}
+              pin={pin}
+              locality={locality}
+              localities={localities}
+              onPin={(value) => {
+                setPin(value)
+                setLocalities([])
+                setLocality("")
+              }}
+              onPinBlur={() => {
+                if (pin.trim()) void loadLocalities(pin.trim())
+              }}
+              onLocality={setLocality}
+            />
+            <SlotChips slots={slots} slotId={slotId} onSlot={setSlotId} />
+            <PaymentChoice />
+            {message ? <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{message}</p> : null}
+          </div>
+
+          <aside aria-label="Bill estimate" className="flex flex-col gap-4 rounded-2xl border-2 border-border bg-card p-4 lg:sticky lg:top-20 lg:p-5">
+            <BillEstimate
+              subtotal={subtotal}
+              freeAbovePaise={freeAbovePaise}
+              deliveryChargePaise={deliveryChargePaise}
+              delivery={delivery}
+              estimate={estimate}
+              slotName={selectedSlot?.name}
+            />
+            <PlaceOrderButton pending={pending} disabled={cannotPlace} className="hidden w-full lg:inline-flex" />
+          </aside>
+          </div>
+
+          <PlaceOrderBar
+            pending={pending}
+            disabled={cannotPlace}
+            estimate={estimate}
+            detail={barDetail}
+          />
+        </form>
+      )}
+    </main>
+  )
+}
+
+function OrderSummary({ items }: { items: CartItem[] }) {
+  return (
+    <section className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4">
+      <h2 className="font-heading text-base font-bold text-ink">Order summary</h2>
+      <ul className="flex flex-col gap-2 text-xs">
+        {items.map((item) => (
+          <li key={item.key} className="flex justify-between gap-3 text-muted-foreground">
+            <span>
+              {item.quantity}× {item.name}
+              {item.sizeLabel ? ` (${item.sizeLabel})` : ""}
+            </span>
+            <span className="font-bold text-ink tabular-nums">{formatRupees(item.pricePaise * item.quantity)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function ContactFields({
+  name,
+  phone,
+  onName,
+  onPhone,
+}: {
+  name: string
+  phone: string
+  onName: (value: string) => void
+  onPhone: (value: string) => void
+}) {
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
+      <h2 className="font-heading text-base font-bold text-ink">1. Contact</h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-name">
+          Full name
+          <input
+            id="checkout-name"
+            required
+            autoComplete="name"
+            value={name}
+            onChange={(event) => onName(event.target.value)}
+            className="min-h-11 rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-ink"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-phone">
+          WhatsApp / mobile
+          <input
+            id="checkout-phone"
+            required
+            inputMode="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(event) => onPhone(event.target.value)}
+            className="min-h-11 rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-ink tabular-nums"
+          />
+        </label>
+      </div>
+    </section>
+  )
+}
+
+function DeliverToFields({
+  pinLabel,
+  localityLabel,
+  pin,
+  locality,
+  localities,
+  onPin,
+  onPinBlur,
+  onLocality,
+}: {
+  pinLabel: string
+  localityLabel: string
+  pin: string
+  locality: string
+  localities: string[]
+  onPin: (value: string) => void
+  onPinBlur: () => void
+  onLocality: (value: string) => void
+}) {
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
+      <h2 className="font-heading text-base font-bold text-ink">2. Deliver to</h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[140px_1fr]">
+        <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-pin">
+          {pinLabel}
+          <input
+            id="checkout-pin"
+            required
+            inputMode="numeric"
+            autoComplete="postal-code"
+            maxLength={6}
+            value={pin}
+            onChange={(event) => onPin(event.target.value)}
+            onBlur={onPinBlur}
+            className="min-h-11 rounded-xl border border-border bg-background px-3.5 text-sm font-bold text-ink tabular-nums"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-locality">
+          {localityLabel}
+          <select
+            id="checkout-locality"
+            required
+            value={locality}
+            onChange={(event) => onLocality(event.target.value)}
+            className="min-h-11 rounded-xl border border-border bg-background px-3 text-sm font-medium text-ink"
+          >
+            <option value="">{localityLabel}</option>
+            {localities.map((row) => <option key={row} value={row}>{row}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="text-[11px] text-muted-foreground">Delivery is confirmed only after you choose a served locality for this PIN.</p>
+    </section>
+  )
+}
+
+function SlotChips({
+  slots,
+  slotId,
+  onSlot,
+}: {
+  slots: Slot[]
+  slotId: string
+  onSlot: (slotId: string) => void
+}) {
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
+      <h2 className="font-heading text-base font-bold text-ink">3. Delivery slot</h2>
+      {slots.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No open slot right now.</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="group" aria-label="Delivery slot">
+          {slots.map((slot) => {
+            const pressed = slotId === String(slot.id)
+            return (
+              <button
+                key={slot.id}
+                type="button"
+                aria-pressed={pressed}
+                onClick={() => onSlot(String(slot.id))}
+                className={
+                  pressed
+                    ? "min-h-11 rounded-xl border-2 border-ink bg-turmeric px-3 py-3 text-left text-xs font-bold text-ink"
+                    : "min-h-11 rounded-xl border-2 border-border bg-card px-3 py-3 text-left text-xs font-bold text-ink hover:border-ink"
+                }
+              >
+                {slot.name}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function PaymentChoice() {
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
+      <h2 className="font-heading text-base font-bold text-ink">4. Payment</h2>
+      <div role="radiogroup" aria-label="Payment method">
+        <div
+          role="radio"
+          aria-checked="true"
+          className="flex min-h-11 items-center justify-between gap-3 rounded-xl border-2 border-ink bg-secondary p-3.5"
+        >
+          <span>
+            <span className="block text-xs font-bold text-ink">Cash on delivery</span>
+            <span className="mt-0.5 block text-[11px] text-muted-foreground">Pay when the order arrives</span>
+          </span>
+          <span className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-ink" aria-hidden="true">
+            <span className="size-2.5 rounded-full bg-ink" />
+          </span>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function BillEstimate({
+  subtotal,
+  freeAbovePaise,
+  deliveryChargePaise,
+  delivery,
+  estimate,
+  slotName,
+}: {
+  subtotal: number
+  freeAbovePaise: number
+  deliveryChargePaise: number | null
+  delivery: number | null
+  estimate: number
+  slotName?: string
+}) {
+  return (
+    <div className="flex flex-col gap-2 text-xs">
+      <h2 className="font-heading text-base font-bold text-ink">Bill estimate</h2>
+      {slotName ? (
+        <div className="flex justify-between gap-3 text-muted-foreground">
+          <span>Delivery slot</span>
+          <span className="font-semibold text-ink">{slotName}</span>
+        </div>
+      ) : null}
+      <div className="flex justify-between text-muted-foreground">
+        <span>Item total</span>
+        <span className="font-bold text-ink tabular-nums">{formatRupees(subtotal)}</span>
+      </div>
+      <div className="flex items-baseline justify-between text-muted-foreground">
+        <span>Delivery</span>
+        <span className="text-right">
+          {delivery == null ? (
+            <span className="font-bold text-ink">Calculated at checkout</span>
+          ) : subtotal > 0 && subtotal >= freeAbovePaise ? (
+            <span className="font-bold text-ink">Free</span>
+          ) : (
+            <>
+              <span className="font-bold text-ink tabular-nums">{formatRupees(delivery)}</span>
+              <span className="block text-[10px] text-muted-foreground">Free at {formatRupees(freeAbovePaise)}+</span>
+            </>
+          )}
+        </span>
+      </div>
+      <div className="mt-1 flex justify-between border-t border-border pt-2.5 text-sm font-bold text-ink">
+        <span>Total estimate</span>
+        <span className="tabular-nums">{formatRupees(estimate)}</span>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        {deliveryChargePaise == null
+          ? "Checkout adds the delivery charge for your locality. The shop confirms the payable total."
+          : "The shop confirms the payable total."}
+      </p>
+    </div>
+  )
+}
+
+function PlaceOrderBar({
+  pending,
+  disabled,
+  estimate,
+  detail,
+}: {
+  pending: boolean
+  disabled: boolean
+  estimate: number
+  detail: string
+}) {
+  return (
+    <div id="cart-bar" data-surface="ink" className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-turmeric bg-ink pb-[env(safe-area-inset-bottom)] text-card lg:hidden">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
+        <div className="min-w-0">
+          <p className="text-sm font-bold tabular-nums">{formatRupees(estimate)}</p>
+          <p className="truncate text-[11px] text-turmeric">{detail}</p>
+        </div>
+        <PlaceOrderButton pending={pending} disabled={disabled} className="inline-flex shrink-0" />
+      </div>
+    </div>
+  )
+}
+
+function PlaceOrderButton({
+  pending,
+  disabled,
+  className = "",
+}: {
+  pending: boolean
+  disabled: boolean
+  className?: string
+}) {
+  return (
+    <button
+      type="submit"
+      disabled={disabled}
+      className={`min-h-11 items-center justify-center rounded-full bg-turmeric px-5 text-xs font-bold text-ink hover:bg-turmeric/90 disabled:opacity-50 ${className}`}
+    >
+      {pending ? "Placing order…" : "Place order"}
+    </button>
+  )
+}
+
+function deliveryAmountPaise(subtotal: number, freeAbovePaise: number, deliveryChargePaise: number | null) {
+  if (deliveryChargePaise == null) return null
+  if (subtotal > 0 && subtotal >= freeAbovePaise) return 0
+  return deliveryChargePaise
+}
