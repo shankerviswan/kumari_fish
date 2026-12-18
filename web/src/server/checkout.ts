@@ -16,6 +16,8 @@ export type CheckoutInput = {
   customerName: string;
   locality: string;
   pin: string;
+  streetAddress: string;
+  landmark?: string;
   slotId: number;
   couponCode?: string;
   channel: "online" | "cod";
@@ -55,6 +57,11 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
       throw new DomainError("CART", "Quantity must be a positive whole number.");
     }
   }
+  const streetAddress = input.streetAddress.trim();
+  if (!streetAddress) {
+    throw new DomainError("ADDRESS", "Enter your street address for delivery.");
+  }
+  const landmark = input.landmark?.trim() || null;
 
   const settings = await client.query<{
     online_hold_minutes: number;
@@ -165,12 +172,14 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
   const inserted = await client.query<{ id: number }>(
     `INSERT INTO orders (
       status, payment_status, channel, customer_name, phone, slot_id, coupon_id, zone_id,
+      delivery_pin, delivery_locality, street_address, landmark,
       items_paise, discount_paise, delivery_paise, tax_paise, total_paise,
       hold_kind, hold_until
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8,
-      $9, $10, $11, $12, $13,
-      $14, $15
+      $9, $10, $11, $12,
+      $13, $14, $15, $16, $17,
+      $18, $19
     ) RETURNING id`,
     [
       status,
@@ -181,6 +190,10 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
       slot.id,
       coupon?.id ?? null,
       zone.rows[0].id,
+      input.pin.trim(),
+      input.locality.trim(),
+      streetAddress,
+      landmark,
       quote.itemsPaise,
       quote.discountPaise,
       quote.deliveryPaise,

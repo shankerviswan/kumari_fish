@@ -8,6 +8,8 @@ type Body = {
   customerName?: string
   locality?: string
   pin?: string
+  streetAddress?: string
+  landmark?: string
   slotId?: number
 }
 
@@ -21,6 +23,8 @@ export async function POST(request: Request) {
       customerName: body.customerName ?? "",
       locality: body.locality ?? "",
       pin: body.pin ?? "",
+      streetAddress: body.streetAddress ?? "",
+      landmark: body.landmark,
       slotId: Number(body.slotId),
       channel: "cod",
     })

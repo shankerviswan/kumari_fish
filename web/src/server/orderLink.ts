@@ -44,6 +44,10 @@ export type OrderStatusPayload = {
   pin: null;
   /** Orders do not store the chosen locality. */
   locality: null;
+  deliveryPin: string | null;
+  deliveryLocality: string | null;
+  streetAddress: string | null;
+  landmark: string | null;
   slotName: string | null;
   lines: OrderStatusLine[];
 };
@@ -60,10 +64,16 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
     customer_name: string | null;
     phone: string | null;
     channel: string | null;
+    delivery_pin: string | null;
+    delivery_locality: string | null;
+    street_address: string | null;
+    landmark: string | null;
     slot_name: string | null;
   }>(
     `SELECT t.order_id, t.expires_at, o.status, o.payment_status, o.total_paise, o.delivery_paise,
-            o.customer_name, o.phone, o.channel, s.name AS slot_name
+            o.customer_name, o.phone, o.channel,
+            o.delivery_pin, o.delivery_locality, o.street_address, o.landmark,
+            s.name AS slot_name
      FROM order_tokens t
      JOIN orders o ON o.id = t.order_id
      LEFT JOIN slots s ON s.id = o.slot_id
@@ -104,6 +114,10 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
     channel: row.channel,
     pin: null,
     locality: null,
+    deliveryPin: row.delivery_pin,
+    deliveryLocality: row.delivery_locality,
+    streetAddress: row.street_address,
+    landmark: row.landmark,
     slotName: row.slot_name,
     lines: lines.rows.map((line) => ({
       nameEn: line.name_en,

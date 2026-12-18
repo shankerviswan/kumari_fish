@@ -52,7 +52,7 @@ Shop name, address, phone, hours, and FSSAI come from settings. The free-deliver
 - The packing note stays in `sessionStorage` (`kumari-packing-note`). Checkout does not accept a note, so it is still not sent with the order.
 - Checkout payment is a single selected cash-on-delivery tile. UPI, card, and netbanking are not offered, and the request still does not send a payment channel (the server keeps `channel: "cod"`).
 - Checkout has no shop-pickup choice. The order is delivery to a served locality and PIN, plus a slot.
-- Checkout has no street-address field. The current order API does not store one.
+- Checkout collects a required street address and an optional landmark alongside PIN and locality, and saves all four on the order.
 - Checkout does not show an in-page thank-you. A successful order still redirects to `/[locale]/orders/[token]`.
 - The checkout bill is a display estimate from cart `pricePaise` and the first zone’s charge and free-delivery threshold, using the same rules as the cart. The server remains the authority for the payable total.
 - Checkout omits the prototype sticky brand header, GST line, and FSSAI line. Shop details stay in the shared shell footer.
@@ -71,7 +71,7 @@ Phone Home product cards sit in a horizontal snap strip (~260px wide). From `md`
 - Sold-out sizes stay disabled. Fully sold-out products use the dashed card, stamp, and muted treatment.
 - An unknown PIN and a locality outside the zone keep their existing messages.
 - The shell cart bar is hidden when the cart is empty, and also on `/cart`, `/checkout`, and `/orders`. Checkout uses its own Place order bar on the phone; the desktop aside has the Place order button. The header cart control still opens `/cart`.
-- Order status has no street address, PIN, or locality. Those are not stored on `orders`. The delivering-to tile shows the customer name and phone. The slot name comes from `slots`. Line size comes from the variant when the line has one. Checkout already appends that size to the English and Tamil snapshot names, so the meta line does not repeat it.
+- The delivering-to tile on order status shows the customer name, phone, street address, optional landmark, locality, and PIN when stored on the order. The slot name comes from `slots`. Line size comes from the variant when the line has one. Checkout already appends that size to the English and Tamil snapshot names, so the meta line does not repeat it.
 - Order status does not show a tracking link, a rating, or report-a-problem. Cancelled and failed delivery use a banner instead of the four-step happy path.
 - Order status uses the shared shell header and footer. The prototype sticky header is not copied. The items total is labelled “Order total” because cash on delivery is not paid yet.
 - An empty basket shows a browse link back to the shop. The free-delivery banner still shows the amount left.
@@ -80,14 +80,11 @@ Phone Home product cards sit in a horizontal snap strip (~260px wide). From `md`
 
 Launch blockers (need backend and DB work, not a visual pass):
 
-- **Delivery address on orders.** Store `delivery_pin`, `delivery_locality`, `street_address`, and optional `landmark` on `orders` (one migration). Collect street address and landmark on checkout. Save them in the order creation transaction. Show them on the order status page and the admin dispatch list. Without these, the owner cannot deliver.
 - **Prepaid checkout.** Release 1 expects Razorpay prepaid with webhook capture. Checkout is still COD-only. Public ordering stays off until a Test Mode capture passes.
 
 Order status:
 
-- **Timeline comment.** The code comment in `order-status-view.tsx` says step 1 is done for any live order. The `PendingPayment` case shows “Waiting for payment” as current. Fix the comment, not the behaviour.
 - **Live variant size fallback.** `order_lines` has no size column. The status query reads the current `variants.size_label`. If a size label is renamed later, older orders can show the new label. Fix by storing `size_label` on `order_lines` (needs a column).
-- **Post-dispatch WhatsApp line.** The hero always says packing and dispatch updates will be sent on WhatsApp. For `OutForDelivery`, `Delivered`, and `FailedDelivery`, use shorter copy such as “Need help? Message us on WhatsApp.”
 
 Cart and checkout:
 

@@ -9,6 +9,9 @@ import { cartSubtotalPaise } from "./cart-view"
 import { type CartItem, useCart } from "./cart-context"
 
 type Slot = { id: number; name: string }
+type CheckoutLine =
+  | { kind: "variant"; variantId: number; quantity: number }
+  | { kind: "combo"; comboId: number; quantity: number }
 
 export function CheckoutView({
   locale,
@@ -30,6 +33,8 @@ export function CheckoutView({
   const [pin, setPin] = useState("")
   const [localities, setLocalities] = useState<string[]>([])
   const [locality, setLocality] = useState("")
+  const [streetAddress, setStreetAddress] = useState("")
+  const [landmark, setLandmark] = useState("")
   const [slotId, setSlotId] = useState(String(slots[0]?.id ?? ""))
   const [message, setMessage] = useState("")
   const [pending, setPending] = useState(false)
@@ -38,7 +43,7 @@ export function CheckoutView({
   const delivery = deliveryAmountPaise(subtotal, freeAbovePaise, deliveryChargePaise)
   const estimate = subtotal + (delivery ?? 0)
   const selectedSlot = slots.find((slot) => String(slot.id) === slotId)
-  const cannotPlace = pending || slots.length === 0 || locality === ""
+  const cannotPlace = pending || slots.length === 0 || locality === "" || !streetAddress.trim()
   const deliveryDetail = delivery == null
     ? "Delivery calculated at checkout"
     : delivery === 0
@@ -57,12 +62,12 @@ export function CheckoutView({
     event.preventDefault()
     if (cannotPlace) return
     setMessage("")
-    const lines = cart.items.flatMap((item) => {
+    const lines = cart.items.flatMap<CheckoutLine>((item) => {
       if (item.key.startsWith("variant-")) {
-        return [{ kind: "variant" as const, variantId: Number(item.key.slice("variant-".length)), quantity: item.quantity }]
+        return [{ kind: "variant", variantId: Number(item.key.slice("variant-".length)), quantity: item.quantity }]
       }
       if (item.key.startsWith("combo-")) {
-        return [{ kind: "combo" as const, comboId: Number(item.key.slice("combo-".length)), quantity: item.quantity }]
+        return [{ kind: "combo", comboId: Number(item.key.slice("combo-".length)), quantity: item.quantity }]
       }
       return []
     })
@@ -77,6 +82,8 @@ export function CheckoutView({
           customerName: name,
           locality,
           pin,
+          streetAddress,
+          landmark,
           slotId: Number(slotId),
         }),
       })
@@ -123,6 +130,8 @@ export function CheckoutView({
               pin={pin}
               locality={locality}
               localities={localities}
+              streetAddress={streetAddress}
+              landmark={landmark}
               onPin={(value) => {
                 setPin(value)
                 setLocalities([])
@@ -132,6 +141,8 @@ export function CheckoutView({
                 if (pin.trim()) void loadLocalities(pin.trim())
               }}
               onLocality={setLocality}
+              onStreetAddress={setStreetAddress}
+              onLandmark={setLandmark}
             />
             <SlotChips slots={slots} slotId={slotId} onSlot={setSlotId} />
             <PaymentChoice />
@@ -231,18 +242,26 @@ function DeliverToFields({
   pin,
   locality,
   localities,
+  streetAddress,
+  landmark,
   onPin,
   onPinBlur,
   onLocality,
+  onStreetAddress,
+  onLandmark,
 }: {
   pinLabel: string
   localityLabel: string
   pin: string
   locality: string
   localities: string[]
+  streetAddress: string
+  landmark: string
   onPin: (value: string) => void
   onPinBlur: () => void
   onLocality: (value: string) => void
+  onStreetAddress: (value: string) => void
+  onLandmark: (value: string) => void
 }) {
   return (
     <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
@@ -274,6 +293,30 @@ function DeliverToFields({
             <option value="">{localityLabel}</option>
             {localities.map((row) => <option key={row} value={row}>{row}</option>)}
           </select>
+        </label>
+      </div>
+      <div className="grid grid-cols-1 gap-3">
+        <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-street">
+          Street address
+          <input
+            id="checkout-street"
+            required
+            autoComplete="street-address"
+            placeholder="House / flat no., street name"
+            value={streetAddress}
+            onChange={(event) => onStreetAddress(event.target.value)}
+            className="min-h-11 rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-ink"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-landmark">
+          Landmark (optional)
+          <input
+            id="checkout-landmark"
+            placeholder="Near temple, school, or junction"
+            value={landmark}
+            onChange={(event) => onLandmark(event.target.value)}
+            className="min-h-11 rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-ink"
+          />
         </label>
       </div>
       <p className="text-[11px] text-muted-foreground">Delivery is confirmed only after you choose a served locality for this PIN.</p>

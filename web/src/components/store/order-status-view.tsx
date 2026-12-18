@@ -23,8 +23,9 @@ const delivered = "Delivered"
 /**
  * Maps docs/STATE_TRANSITIONS.md order statuses onto four customer steps.
  * Does not invent database states. Cancelled and FailedDelivery are banners.
- * Step 1 is done for any live order. Step 2 stays current through Packed.
- * Step 3 is current for OutForDelivery. Delivered marks every step done.
+ * Step 1 is current while PendingPayment and done once payment is not pending.
+ * Step 2 stays current through Packed. Step 3 is current for OutForDelivery.
+ * Delivered marks every step done.
  */
 export function timelineForStatus(status: string): OrderTimeline {
   if (status === "Cancelled") {
@@ -182,18 +183,24 @@ function OrderStatusHero({
 }) {
   const stopped = timeline.kind === "stopped"
   const pending = order.status === "PendingPayment"
+  const postDispatch =
+    order.status === "OutForDelivery" ||
+    order.status === "Delivered" ||
+    order.status === "FailedDelivery"
   const title = stopped
     ? timeline.title
     : pending
       ? name ? `Payment pending, ${name}` : "Payment pending"
       : name ? `Thank you, ${name}!` : "Thank you!"
-  const detail = stopped
-    ? timeline.detail
-    : pending
-      ? "This order is waiting for payment."
-      : order.phone
-        ? <>We'll send packing and dispatch updates to <span className="font-bold text-ink tabular-nums">{order.phone}</span> on WhatsApp.</>
-        : "We'll send packing and dispatch updates on WhatsApp."
+  const detail = postDispatch
+    ? "Need help with your order? Message us on WhatsApp."
+    : stopped
+      ? timeline.detail
+      : pending
+        ? "This order is waiting for payment."
+        : order.phone
+          ? <>We'll send packing and dispatch updates to <span className="font-bold text-ink tabular-nums">{order.phone}</span> on WhatsApp.</>
+          : "We'll send packing and dispatch updates on WhatsApp."
 
   return (
     <section className="flex flex-col items-center gap-4 rounded-2xl border-2 border-ink bg-card p-5 text-center shadow-sm lg:flex-row lg:items-center lg:justify-between lg:p-8 lg:text-left">
@@ -268,6 +275,7 @@ function CheckIcon() {
 
 function OrderDetails({ order }: { order: OrderStatusPayload }) {
   const pay = `${paymentLabel(order.channel, order.paymentStatus)} · ${formatRupees(order.totalPaise)}`
+  const area = [order.deliveryLocality, order.deliveryPin].filter(Boolean).join(" · ")
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-xs lg:p-6 lg:text-sm">
       <h2 className="font-heading text-base font-bold text-ink lg:text-lg">Delivery and payment</h2>
@@ -276,6 +284,9 @@ function OrderDetails({ order }: { order: OrderStatusPayload }) {
           <p className="text-[11px] font-semibold text-muted-foreground lg:text-xs">Delivering to</p>
           {order.customerName ? <p className="mt-0.5 font-bold text-ink">{order.customerName}</p> : null}
           {order.phone ? <p className="mt-0.5 text-muted-foreground tabular-nums">{order.phone}</p> : null}
+          {order.streetAddress ? <p className="mt-1.5 font-medium text-ink">{order.streetAddress}</p> : null}
+          {order.landmark ? <p className="mt-0.5 text-muted-foreground">{order.landmark}</p> : null}
+          {area ? <p className="mt-0.5 text-muted-foreground tabular-nums">{area}</p> : null}
         </div>
         <div className="rounded-xl border border-border bg-background p-3 lg:p-4">
           <p className="text-[11px] font-semibold text-muted-foreground lg:text-xs">Slot and payment</p>
