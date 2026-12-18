@@ -27,13 +27,13 @@ export async function seedCatalogue(target = connectionString()): Promise<void> 
     );
     const nethili = await id(
       `INSERT INTO products (slug, category_slug, image_path)
-       VALUES ('nethili-karuvadu', 'karuvadu', '/catalogue/nethili.svg')
+       VALUES ('nethili-karuvadu', 'karuvadu', '/catalogue/nethili-karuvadu.jpg')
        ON CONFLICT (slug) DO UPDATE SET category_slug = EXCLUDED.category_slug, image_path = EXCLUDED.image_path
        RETURNING id`,
     );
     const vanjaram = await id(
       `INSERT INTO products (slug, category_slug, image_path)
-       VALUES ('vanjaram-oorugai', 'oorugai', '/catalogue/vanjaram.svg')
+       VALUES ('vanjaram-oorugai', 'oorugai', '/catalogue/vanjaram-oorugai.jpg')
        ON CONFLICT (slug) DO UPDATE SET category_slug = EXCLUDED.category_slug, image_path = EXCLUDED.image_path
        RETURNING id`,
     );
@@ -73,8 +73,8 @@ export async function seedCatalogue(target = connectionString()): Promise<void> 
     const v250 = await variant(vanjaram, "250g", 22000, 1200, 8);
     await variant(vanjaram, "500g", 40000, 1200, 0);
 
-    const box = await combo("coastal-box", 35000, 500, "/catalogue/combo.svg");
-    const empty = await combo("empty-net", 28000, 500, "/catalogue/combo.svg");
+    const box = await combo("coastal-box", 35000, 500, "/catalogue/harbour-starter-pack.jpg");
+    const empty = await combo("empty-net", 28000, 500, "/catalogue/sunday-sadhya-combo.jpg");
     await pool.query(
       `INSERT INTO combo_translations (combo_id, locale, name, summary) VALUES
          ($1, 'en', 'Coastal box', 'Nethili 250g and Vanjaram 250g'),

@@ -4,7 +4,7 @@ Home and Product follow the Harbour Morning exports in `design/design-reference`
 
 ## Status
 
-- **Home:** Harbour Morning restyle is in place.
+- **Home (v1 + real photos):** Harbour Morning `v1/` pass is in place: consolidated sticky header with top-right Basket pill (icon, count badge, live rupee subtotal) and inline sand PIN row, phone-only (`md:hidden`) bottom floating cart bar, and 14 real JPEG photos in `web/public/catalogue/` (hero shop photo, 3 process step photos, product & combo photos). Plan: `docs/superpowers/plans/2026-12-18-stitch-v1-home-and-photos.md`.
 - **Product:** Harbour Morning hero, purchase column, and “Also in the shop” are in place. Related strip stays a phone scroller until `lg`, then 2–3 columns; related cards show size + price. Plan: `docs/superpowers/plans/2026-12-16-harbour-morning-product.md`.
 - **Cart:** Accepted. Harbour Morning page at `/[locale]/cart`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-cart.md`.
 - **Checkout:** Accepted. Harbour Morning layout at `/[locale]/checkout`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-checkout.md`. Payment UI is cash on delivery only. The server still prices the order.
@@ -32,7 +32,7 @@ India-wide / Tamil Nadu-wide shipping is **not** a bigger PIN table. It needs a 
 - Sample reviews, marked “Sample reviews” on the page
 - Sample area names, used only when no delivery localities are stored: Nagercoil, Marthandam, Thuckalay, Colachel, Suchindram
 
-Shop name, address, phone, hours, and FSSAI come from settings. The free-delivery amount comes from the zone. Product photos are the existing catalogue SVGs. Product cards show the other-locale name from `product_translations` when it differs.
+Shop name, address, phone, hours, and FSSAI come from settings. The free-delivery amount comes from the zone. Product, combo, hero, and process photos use the 14 local JPEG files in `web/public/catalogue/`. Product cards show the other-locale name from `product_translations` when it differs.
 
 ## Left as they are
 

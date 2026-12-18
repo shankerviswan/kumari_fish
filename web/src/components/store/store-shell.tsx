@@ -3,14 +3,13 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
-import { ShoppingCartIcon } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { MapPinIcon, ShoppingCartIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { formatRupees } from "@/lib/money"
 import type { StoreCopy } from "@/server/catalogue"
 import { cartSubtotalPaise } from "./cart-view"
 import { useCart } from "./cart-context"
-import { PinCheck } from "./pin-check"
+import { PinCheck, buildUnservedHelp } from "./pin-check"
 
 const tagline = {
   en: "Kanyakumari Shop & Online · Est. 1998",
@@ -49,8 +48,19 @@ export function StoreShell({
     pathname === `/${locale}/checkout` ||
     pathname.startsWith(`/${locale}/orders`)
   const [barSpace, setBarSpace] = useState("0px")
+  const [pinOpen, setPinOpen] = useState(false)
+  const [confirmedArea, setConfirmedArea] = useState<{ pin: string; locality: string } | null>(null)
   const tickerAreas = areas.length > 0 ? areas : sampleAreas
   const subtotal = cartSubtotalPaise(cart.items)
+
+  useEffect(() => {
+    if (!pinOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPinOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [pinOpen])
 
   useEffect(() => {
     const bar = document.getElementById("cart-bar")
@@ -76,47 +86,103 @@ export function StoreShell({
 
   return (
     <div lang={locale} data-cart={cart.count > 0 ? "open" : "closed"}>
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 md:px-6">
-          <Link href={`/${locale}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-secondary" aria-hidden="true">
-              <svg className="size-5 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {pinOpen ? (
+        <button
+          type="button"
+          aria-label="Close delivery PIN panel"
+          onClick={() => setPinOpen(false)}
+          className="fixed inset-0 z-30 bg-ink/25"
+        />
+      ) : null}
+
+      <header className="sticky top-0 z-40 border-b border-border bg-background">
+        <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-1.5 px-3 py-2.5 sm:gap-2 sm:px-4 md:gap-3 md:px-6">
+          <Link href={`/${locale}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5 md:gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-secondary sm:size-11" aria-hidden="true">
+              <svg className="size-4 text-ink sm:size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M2 12s4-6 11-6c4 0 7 3 9 6-2 3-5 6-9 6-7 0-11-6-11-6z" />
                 <circle cx="16" cy="11" r="1.2" fill="currentColor" />
               </svg>
             </span>
             <span className="min-w-0 leading-tight">
-              <span className="block font-heading text-base font-bold text-ink md:text-lg">{copy.brandName}</span>
-              <span className="block text-[11px] text-muted-foreground md:text-xs">{tagline.en}</span>
+              <span className="block truncate font-heading text-sm font-bold text-ink sm:text-base md:text-lg">{copy.brandName}</span>
+              <span className="hidden truncate text-[11px] text-muted-foreground sm:block md:text-xs">{tagline.en}</span>
             </span>
           </Link>
-          <Button variant="outline" className="min-h-11 min-w-11 border-ink/20 bg-card text-ink" asChild>
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              aria-expanded={pinOpen}
+              aria-controls="header-pin-popover"
+              onClick={() => setPinOpen((open) => !open)}
+              className={confirmedArea
+                ? "flex min-h-11 max-w-[115px] items-center gap-1 rounded-full border border-ink bg-secondary px-2.5 text-xs font-bold text-ink transition-colors sm:max-w-[220px] sm:gap-1.5 sm:px-3"
+                : "flex min-h-11 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-xs font-bold text-ink transition-colors hover:border-ink sm:gap-1.5 sm:px-3"}
+            >
+              <MapPinIcon className="size-3.5 shrink-0 text-ink sm:size-4" aria-hidden="true" />
+              {confirmedArea ? (
+                <span className="truncate">{confirmedArea.locality} · {confirmedArea.pin}</span>
+              ) : (
+                <>
+                  <span className="sm:hidden">PIN</span>
+                  <span className="hidden sm:inline">Check PIN</span>
+                </>
+              )}
+            </button>
+
             <Link
               href={`/${locale}/cart`}
-              aria-label={cart.count > 0 ? `${copy.text["nav.cart"]} ${cart.count}` : copy.text["nav.cart"]}
+              aria-label={
+                cart.count > 0
+                  ? `${copy.text["nav.cart"]}: ${cart.count} ${copy.text["nav.items"]}, ${formatRupees(subtotal)}`
+                  : copy.text["nav.cart"]
+              }
+              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1.5 transition-colors hover:border-ink sm:gap-2.5 sm:px-3"
             >
-              <ShoppingCartIcon data-icon="inline-start" />
-              <span className="hidden sm:inline">{copy.text["nav.cart"]}</span>
-              {cart.count > 0 ? <Badge variant="secondary">{cart.count}</Badge> : null}
+              <span className="relative flex shrink-0 items-center justify-center">
+                <ShoppingCartIcon className="size-4 text-ink sm:size-5" aria-hidden="true" />
+                <span className="absolute -top-2 -right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ink px-1 text-[10px] font-bold text-card tabular-nums">
+                  {cart.count}
+                </span>
+              </span>
+              <span className="text-xs font-bold text-ink tabular-nums">{formatRupees(subtotal)}</span>
             </Link>
-          </Button>
+          </div>
+
+          <div
+            id="header-pin-popover"
+            aria-label={copy.text["home.deliveryStrip"]}
+            className={pinOpen
+              ? "absolute top-full right-4 left-4 z-50 mt-2 rounded-2xl border-2 border-ink/15 bg-background p-4 shadow-xl md:left-auto md:right-6 md:w-96"
+              : "hidden"}
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-ink">Check local delivery</p>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setPinOpen(false)}
+                className="flex size-8 items-center justify-center rounded-full border border-border bg-card text-ink hover:border-ink"
+              >
+                <XIcon className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+            <PinCheck
+              tone="header"
+              label={copy.text["home.pinLabel"]}
+              action={copy.text["home.pinCheck"]}
+              choose={copy.text["home.pinChoose"]}
+              yes={copy.text["home.pinYes"]}
+              no={copy.text["home.pinNo"]}
+              localityNo={copy.text["home.pinLocalityNo"]}
+              freeDeliveryLabel={`${copy.text["home.freeAbove"]} ${formatRupees(freeAbovePaise)}`}
+              onConfirmed={setConfirmedArea}
+              unservedHelp={buildUnservedHelp(copy)}
+            />
+          </div>
         </div>
       </header>
-
-      <section data-surface="ink" aria-label={copy.text["home.deliveryStrip"]} className="bg-ink text-card">
-        <div className="mx-auto max-w-6xl px-4 py-2.5 md:px-6">
-          <PinCheck
-            tone="strip"
-            label={copy.text["home.pinLabel"]}
-            action={copy.text["home.pinCheck"]}
-            choose={copy.text["home.pinChoose"]}
-            yes={copy.text["home.pinYes"]}
-            no={copy.text["home.pinNo"]}
-            localityNo={copy.text["home.pinLocalityNo"]}
-            freeDeliveryLabel={`${copy.text["home.freeAbove"]} ${formatRupees(freeAbovePaise)}`}
-          />
-        </div>
-      </section>
 
       <div className="area-ticker overflow-hidden border-b border-border bg-muted/80 py-2" aria-label="Delivery areas">
         <div className="area-ticker-track flex items-center gap-8 px-4">
@@ -132,7 +198,7 @@ export function StoreShell({
       {children}
 
       <footer id="site-footer" className="mt-auto border-t border-border bg-muted/60 text-muted-foreground" style={{ paddingBottom: barSpace }}>
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-xs md:px-6">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 text-xs md:px-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:justify-between">
             <div>
               <p className="text-sm font-bold text-ink">{copy.brandName}</p>
@@ -155,8 +221,8 @@ export function StoreShell({
       </footer>
 
       {cart.count > 0 && !hideShellCartBar ? (
-        <div id="cart-bar" data-surface="ink" className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-turmeric bg-ink pb-[env(safe-area-inset-bottom)] text-card">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+        <div id="cart-bar" data-surface="ink" className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-turmeric bg-ink pb-[env(safe-area-inset-bottom)] text-card md:hidden">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
             <div className="min-w-0">
               <p className="text-sm font-bold tabular-nums">{formatRupees(subtotal)}</p>
               <p className="truncate text-[11px] text-turmeric">

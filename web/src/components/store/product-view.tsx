@@ -6,7 +6,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { formatRupees } from "@/lib/money"
 import type { ProductCard, ProductDetail, StoreCopy, VariantCard } from "@/server/catalogue"
 import { useCart } from "./cart-context"
-import { PinCheck } from "./pin-check"
+import { PinCheck, buildUnservedHelp } from "./pin-check"
 
 function gramsFromLabel(label: string): number | null {
   const match = label.match(/(\d+)\s*g/i)
@@ -56,7 +56,7 @@ export function ProductView({
   ].filter((section): section is [string, string] => Boolean(section[1]))
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-5 md:gap-8 md:px-6 md:py-8">
+    <main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-5 md:gap-8 md:px-6 md:py-8">
       <Link href={`/${locale}`} className="inline-flex min-h-11 items-center text-sm font-bold text-ink">
         {text["product.back"]}
       </Link>
@@ -65,7 +65,7 @@ export function ProductView({
         <div className="flex flex-col gap-3 lg:sticky lg:top-20">
           <div className="relative aspect-[4/5] overflow-hidden rounded-2xl border-2 border-border bg-muted">
             <img
-              src={product.imagePath ?? "/catalogue/nethili.svg"}
+              src={product.imagePath ?? "/catalogue/nethili-karuvadu.jpg"}
               alt={product.name}
               className={soldOut ? "h-full w-full object-cover opacity-40 grayscale" : "h-full w-full object-cover"}
             />
@@ -123,6 +123,7 @@ export function ProductView({
               yes={text["home.pinYes"]}
               no={text["home.pinNo"]}
               localityNo={text["home.pinLocalityNo"]}
+              unservedHelp={buildUnservedHelp(copy)}
             />
           </div>
 
@@ -182,7 +183,7 @@ function RelatedCard({
     <article className="flex w-[200px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl border-2 border-border bg-card lg:w-auto">
       <div>
         <Link href={`/${locale}/products/${product.slug}`} className="block aspect-[4/5] overflow-hidden border-b-2 border-border bg-muted">
-          <img src={product.imagePath ?? "/catalogue/nethili.svg"} alt={product.name} className="h-full w-full object-cover" />
+          <img src={product.imagePath ?? "/catalogue/nethili-karuvadu.jpg"} alt={product.name} className="h-full w-full object-cover" />
         </Link>
         <div className="p-3">
           <Link href={`/${locale}/products/${product.slug}`} className="block font-heading text-sm leading-snug font-bold text-ink">

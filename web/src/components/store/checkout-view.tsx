@@ -2,11 +2,12 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { formatRupees } from "@/lib/money"
 import type { StoreCopy } from "@/server/catalogue"
 import { cartSubtotalPaise } from "./cart-view"
 import { type CartItem, useCart } from "./cart-context"
+import { readSavedDeliveryArea } from "./pin-check"
 
 type Slot = { id: number; name: string }
 type CheckoutLine =
@@ -38,6 +39,31 @@ export function CheckoutView({
   const [slotId, setSlotId] = useState(String(slots[0]?.id ?? ""))
   const [message, setMessage] = useState("")
   const [pending, setPending] = useState(false)
+  const pinEditedRef = useRef(false)
+
+  useEffect(() => {
+    const saved = readSavedDeliveryArea()
+    if (!saved) return
+    let active = true
+    setPin(saved.pin)
+    void (async () => {
+      try {
+        const response = await fetch(`/api/delivery/check?pin=${encodeURIComponent(saved.pin)}`)
+        const body = (await response.json()) as { localities?: { locality: string }[] }
+        if (!active || pinEditedRef.current) return
+        const served = (body.localities ?? []).map((row) => row.locality)
+        setLocalities(served)
+        if (served.includes(saved.locality)) {
+          setLocality(saved.locality)
+        }
+      } catch {
+        // Ignore prefill network errors; the customer can still enter and check their PIN.
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [])
 
   const subtotal = cartSubtotalPaise(cart.items)
   const delivery = deliveryAmountPaise(subtotal, freeAbovePaise, deliveryChargePaise)
@@ -102,7 +128,7 @@ export function CheckoutView({
   }
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-5 md:px-6 md:py-8">
+    <main className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-5 md:px-6 md:py-8">
       <Link href={`/${locale}/cart`} className="inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-ink">
         <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M15 18l-6-6 6-6" />
@@ -133,6 +159,7 @@ export function CheckoutView({
               streetAddress={streetAddress}
               landmark={landmark}
               onPin={(value) => {
+                pinEditedRef.current = true
                 setPin(value)
                 setLocalities([])
                 setLocality("")
@@ -456,7 +483,7 @@ function PlaceOrderBar({
 }) {
   return (
     <div id="cart-bar" data-surface="ink" className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-turmeric bg-ink pb-[env(safe-area-inset-bottom)] text-card lg:hidden">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
         <div className="min-w-0">
           <p className="text-sm font-bold tabular-nums">{formatRupees(estimate)}</p>
           <p className="truncate text-[11px] text-turmeric">{detail}</p>

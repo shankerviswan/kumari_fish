@@ -44,6 +44,7 @@ export type ComboCard = {
   summary: string | null;
   pricePaise: number;
   componentValuePaise: number;
+  savingsPaise: number;
   available: boolean;
   fellBack: boolean;
 };
@@ -246,17 +247,21 @@ export async function listCatalogue(locale: Locale): Promise<{ products: Product
   );
   return {
     products: productCards,
-    combos: combos.rows.map((combo) => ({
-      id: combo.id,
-      slug: combo.slug,
-      imagePath: combo.image_path,
-      name: combo.name,
-      summary: combo.summary,
-      pricePaise: combo.price_paise,
-      componentValuePaise: Number(combo.component_value),
-      available: combo.available,
-      fellBack: combo.fell_back,
-    })),
+    combos: combos.rows.map((combo) => {
+      const componentValuePaise = Number(combo.component_value);
+      return {
+        id: combo.id,
+        slug: combo.slug,
+        imagePath: combo.image_path,
+        name: combo.name,
+        summary: combo.summary,
+        pricePaise: combo.price_paise,
+        componentValuePaise,
+        savingsPaise: Math.max(0, componentValuePaise - combo.price_paise),
+        available: combo.available,
+        fellBack: combo.fell_back,
+      };
+    }),
   };
 }
 

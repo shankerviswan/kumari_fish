@@ -21,6 +21,12 @@ const sampleReviews = [
   { area: "Thuckalay", author: "Aravind K.", dish: "Nethili Karuvadu", text: "The pack arrived sealed, and the fish was dry and clean." },
 ]
 
+const processPhotos = [
+  "/catalogue/process-coast-catch.jpg",
+  "/catalogue/process-raised-rack.jpg",
+  "/catalogue/process-vacuum-seal.jpg",
+] as const
+
 type CategoryId = "all" | "karuvadu" | "oorugai" | "combos"
 
 function labelOr(value: string | undefined, fallback: string) {
@@ -41,6 +47,12 @@ export function HomeView({
   freeAbovePaise: number
 }) {
   const text = copy.text
+  const fssaiTrimmed = copy.fssai.trim()
+  const fssaiLabel = fssaiTrimmed
+    ? /fssai/i.test(fssaiTrimmed)
+      ? fssaiTrimmed
+      : `FSSAI: ${fssaiTrimmed}`
+    : null
   const [category, setCategory] = useState<CategoryId>("all")
   const [query, setQuery] = useState("")
   const [budget, setBudget] = useState<(typeof budgetBands)[number]["id"] | null>(null)
@@ -79,9 +91,9 @@ export function HomeView({
   }
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-4 md:gap-7 md:px-6 md:py-5">
+    <main className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-4 md:gap-7 md:px-6 md:py-5">
       <section aria-label="Kumari Fish Market story" className="relative flex min-h-[172px] items-center overflow-hidden rounded-2xl border-2 border-ink bg-ink text-card md:grid md:min-h-[184px] md:grid-cols-[1.35fr_1fr] md:items-stretch">
-        <img src="/catalogue/coast.svg" alt="" className="absolute inset-0 h-full w-full object-cover md:static md:order-2 md:h-full" />
+        <img src="/catalogue/hero-shop.jpg" alt="" className="absolute inset-0 h-full w-full object-cover md:static md:order-2 md:h-full" />
         <div className="absolute inset-0 bg-gradient-to-r from-ink via-ink/90 to-ink/35 md:hidden" aria-hidden="true" />
         <div className="relative z-10 flex max-w-[260px] flex-col items-start gap-2.5 p-4 md:max-w-none md:justify-center md:px-6 md:py-4">
           <span className="rounded-full border border-turmeric/40 bg-ink/80 px-2 py-0.5 text-[10px] font-bold text-turmeric md:text-[11px]">
@@ -196,13 +208,24 @@ export function HomeView({
       <section id="pack" className="flex flex-col gap-4 rounded-2xl border-2 border-border bg-card p-5 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-ink">{text["home.packTitle"]}</h2>
-          <span className="rounded-full border border-border bg-background px-3 py-1 text-xs font-bold tabular-nums">{copy.fssai}</span>
+          {fssaiLabel ? (
+            <span className="inline-flex items-center rounded-full border border-ink/20 bg-secondary px-3 py-1 text-xs font-bold text-ink tabular-nums">
+              {fssaiLabel}
+            </span>
+          ) : null}
         </div>
         <ol className="grid gap-3 md:grid-cols-3">
           {[text["home.pack1"], text["home.pack2"], text["home.pack3"]].map((step, index) => (
-            <li key={step} className="rounded-xl border border-border bg-background/70 p-4">
-              <span className="text-xs font-bold text-muted-foreground">Step {index + 1}</span>
-              <p className="mt-1 text-sm font-bold text-ink">{step}</p>
+            <li key={step} className="flex flex-col gap-3 rounded-xl border border-border bg-background/70 p-4">
+              <img
+                src={processPhotos[index]}
+                alt={step}
+                className="aspect-[16/10] w-full rounded-lg border border-border object-cover"
+              />
+              <div>
+                <span className="text-xs font-bold text-muted-foreground">Step {index + 1}</span>
+                <p className="mt-1 text-sm font-bold text-ink">{step}</p>
+              </div>
             </li>
           ))}
         </ol>
@@ -310,7 +333,7 @@ function ProductCard({
             <span className="absolute top-3 left-3 z-10 rounded-full border border-border bg-card/95 px-2.5 py-0.5 text-[11px] font-bold text-ink">{product.label}</span>
           ) : null}
           <img
-            src={product.imagePath ?? "/catalogue/nethili.svg"}
+            src={product.imagePath ?? "/catalogue/nethili-karuvadu.jpg"}
             alt={product.name}
             className={productSoldOut ? "h-full w-full object-cover opacity-40 grayscale" : "h-full w-full object-cover"}
           />
@@ -410,16 +433,15 @@ function SearchIcon() {
 
 function ComboCard({ copy, combo }: { copy: StoreCopy; combo: ComboCard }) {
   const cart = useCart()
-  const saving = combo.componentValuePaise - combo.pricePaise
   const quantity = cart.items.find((item) => item.key === `combo-${combo.id}`)?.quantity ?? 0
   return (
     <article className="flex h-full flex-col justify-between gap-4 rounded-2xl border-2 border-border bg-card p-5">
       <div className="flex items-center gap-4">
-        <img src={combo.imagePath ?? "/catalogue/combo.svg"} alt="" className="aspect-[4/5] w-24 shrink-0 rounded-xl border border-border object-cover" />
+        <img src={combo.imagePath ?? "/catalogue/harbour-starter-pack.jpg"} alt="" className="aspect-[4/5] w-24 shrink-0 rounded-xl border border-border object-cover" />
         <div className="min-w-0">
-          {saving > 0 ? (
-            <span className="mb-1.5 inline-block rounded-full border border-turmeric bg-secondary px-2.5 py-0.5 text-xs font-bold text-ink tabular-nums">
-              {copy.text["home.youSave"]} {formatRupees(saving)}
+          {combo.savingsPaise > 0 ? (
+            <span className="mb-1.5 inline-block rounded-full border border-turmeric/60 bg-secondary px-2.5 py-0.5 text-[11px] font-bold text-ink tabular-nums">
+              You save {formatRupees(combo.savingsPaise)}
             </span>
           ) : null}
           <h3 data-slot="card-title" className="font-heading text-lg leading-snug font-bold text-ink">{combo.name}</h3>

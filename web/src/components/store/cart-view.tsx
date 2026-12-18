@@ -5,7 +5,7 @@ import { useEffect, useState } from "react"
 import { formatRupees } from "@/lib/money"
 import type { ProductCard, StoreCopy } from "@/server/catalogue"
 import { type CartItem, useCart } from "./cart-context"
-import { PinCheck } from "./pin-check"
+import { PinCheck, buildUnservedHelp } from "./pin-check"
 
 const packingNoteKey = "kumari-packing-note"
 
@@ -39,7 +39,7 @@ export function CartView({
     .slice(0, 2)
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 md:px-6 md:py-8">
+    <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 md:px-6 md:py-8">
       <Link href={`/${locale}`} className="inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-ink">
         <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M15 18l-6-6 6-6" />
@@ -91,6 +91,7 @@ export function CartView({
                 yes={copy.text["home.pinYes"]}
                 no={copy.text["home.pinNo"]}
                 localityNo={copy.text["home.pinLocalityNo"]}
+                unservedHelp={buildUnservedHelp(copy)}
               />
               <PackingNote />
             </section>
@@ -113,7 +114,7 @@ export function CartView({
 
       {cart.count > 0 ? (
         <div id="cart-bar" data-surface="ink" className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-turmeric bg-ink pb-[env(safe-area-inset-bottom)] text-card lg:hidden">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
             <div className="min-w-0">
               <p className="text-sm font-bold tabular-nums">{formatRupees(estimate)}</p>
               <p className="truncate text-[11px] text-turmeric">{freeDeliveryCopy(subtotal, freeAbovePaise)}</p>
@@ -158,7 +159,7 @@ function CartLine({
     <article className="flex items-center justify-between gap-3 rounded-2xl border-2 border-border bg-card p-3.5">
       <div className="flex min-w-0 items-center gap-3">
         <img
-          src={item.imagePath || "/catalogue/nethili.svg"}
+          src={item.imagePath || "/catalogue/nethili-karuvadu.jpg"}
           alt=""
           className="aspect-[4/5] w-16 shrink-0 rounded-xl border border-border object-cover"
         />
