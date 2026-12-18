@@ -7,7 +7,7 @@ Home and Product follow the Harbour Morning exports in `design/design-reference`
 - **Home (v1 + real photos):** Harbour Morning `v1/` pass is in place: consolidated sticky header with top-right Basket pill (icon, count badge, live rupee subtotal) and inline sand PIN row, phone-only (`md:hidden`) bottom floating cart bar, and 14 real JPEG photos in `web/public/catalogue/` (hero shop photo, 3 process step photos, product & combo photos). Plan: `docs/superpowers/plans/2026-12-18-stitch-v1-home-and-photos.md`.
 - **Product:** Harbour Morning hero, purchase column, and “Also in the shop” are in place. Related strip stays a phone scroller until `lg`, then 2–3 columns; related cards show size + price. Plan: `docs/superpowers/plans/2026-12-16-harbour-morning-product.md`.
 - **Cart:** Accepted. Harbour Morning page at `/[locale]/cart`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-cart.md`.
-- **Checkout:** Accepted. Harbour Morning layout at `/[locale]/checkout`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-checkout.md`. Payment UI is cash on delivery only. The server still prices the order.
+- **Checkout:** Accepted. Harbour Morning layout at `/[locale]/checkout`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-checkout.md`. Offers Razorpay online payment alongside COD when Razorpay env keys are set; falls back to COD-only otherwise. The server still prices the order.
 - **Order status:** Accepted. Harbour Morning layout at `/[locale]/orders/[token]`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-order-status.md`.
 
 ## Delivery scope (do not confuse with UI)
@@ -50,7 +50,7 @@ Shop name, address, phone, hours, and FSSAI come from settings. The free-deliver
 - Cart delivery uses the first zone’s `charge_paise` and `free_above_paise`. The bill shows Free once the item subtotal meets that threshold. If the zone row is missing, delivery reads “Calculated at checkout”.
 - “Add before checkout” offers up to two sellable catalogue products whose first in-stock size is not already in the cart. There is no curated upsell list.
 - The packing note stays in `sessionStorage` (`kumari-packing-note`). Checkout does not accept a note, so it is still not sent with the order.
-- Checkout payment is a single selected cash-on-delivery tile. UPI, card, and netbanking are not offered, and the request still does not send a payment channel (the server keeps `channel: "cod"`).
+- Checkout payment offers UPI / Cards / Netbanking (Razorpay) alongside Cash on Delivery when `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are configured; otherwise it shows the single selected cash-on-delivery tile.
 - Checkout has no shop-pickup choice. The order is delivery to a served locality and PIN, plus a slot.
 - Checkout collects a required street address and an optional landmark alongside PIN and locality, and saves all four on the order.
 - Checkout does not show an in-page thank-you. A successful order still redirects to `/[locale]/orders/[token]`.
@@ -80,7 +80,7 @@ Phone Home product cards sit in a horizontal snap strip (~260px wide). From `md`
 
 Launch blockers (need backend and DB work, not a visual pass):
 
-- **Prepaid checkout.** Release 1 expects Razorpay prepaid with webhook capture. Checkout is still COD-only. Public ordering stays off until a Test Mode capture passes.
+- **Prepaid checkout.** Razorpay prepaid checkout and signed webhook capture are now wired (enabled automatically when `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are set in `.env`). Run a Test Mode capture before enabling public ordering.
 
 Order status:
 

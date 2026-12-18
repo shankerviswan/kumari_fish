@@ -16,6 +16,7 @@ export default async function CheckoutPage({ params }: { params: Promise<{ local
     ),
   ])
   const zoneRow = zone.rows[0]
+  const onlinePaymentEnabled = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET)
   return (
     <CheckoutView
       locale={locale}
@@ -23,6 +24,7 @@ export default async function CheckoutPage({ params }: { params: Promise<{ local
       slots={slots.rows}
       freeAbovePaise={zoneRow?.free_above_paise ?? 0}
       deliveryChargePaise={zoneRow ? zoneRow.charge_paise : null}
+      onlinePaymentEnabled={onlinePaymentEnabled}
     />
   )
 }

@@ -10,9 +10,60 @@ import { type CartItem, useCart } from "./cart-context"
 import { readSavedDeliveryArea } from "./pin-check"
 
 type Slot = { id: number; name: string }
+type PaymentMode = "ONLINE" | "COD"
 type CheckoutLine =
   | { kind: "variant"; variantId: number; quantity: number }
   | { kind: "combo"; comboId: number; quantity: number }
+
+type RazorpayCheckoutPayload = {
+  keyId: string
+  orderId: string
+  amountPaise: number
+}
+
+type RazorpayOptions = {
+  key: string
+  amount: number
+  currency: string
+  name: string
+  order_id: string
+  prefill: { name: string; contact: string }
+  handler: () => void
+  modal: { ondismiss: () => void }
+}
+
+type RazorpayInstance = { open: () => void }
+type RazorpayConstructor = new (options: RazorpayOptions) => RazorpayInstance
+
+declare global {
+  interface Window {
+    Razorpay?: RazorpayConstructor
+  }
+}
+
+function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
+  if (window.Razorpay) return Promise.resolve(window.Razorpay)
+  return new Promise((resolve, reject) => {
+    const src = "https://checkout.razorpay.com/v1/checkout.js"
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`)
+    const onLoad = () => {
+      if (window.Razorpay) resolve(window.Razorpay)
+      else reject(new Error("Razorpay Checkout failed to initialize."))
+    }
+    const onError = () => reject(new Error("Could not load Razorpay Checkout."))
+    if (existing) {
+      existing.addEventListener("load", onLoad, { once: true })
+      existing.addEventListener("error", onError, { once: true })
+      return
+    }
+    const script = document.createElement("script")
+    script.src = src
+    script.async = true
+    script.addEventListener("load", onLoad, { once: true })
+    script.addEventListener("error", onError, { once: true })
+    document.body.appendChild(script)
+  })
+}
 
 export function CheckoutView({
   locale,
@@ -20,12 +71,14 @@ export function CheckoutView({
   slots,
   freeAbovePaise = 0,
   deliveryChargePaise = null,
+  onlinePaymentEnabled = false,
 }: {
   locale: "en" | "ta"
   copy: StoreCopy
   slots: Slot[]
   freeAbovePaise?: number
   deliveryChargePaise?: number | null
+  onlinePaymentEnabled?: boolean
 }) {
   const cart = useCart()
   const router = useRouter()
@@ -37,6 +90,7 @@ export function CheckoutView({
   const [streetAddress, setStreetAddress] = useState("")
   const [landmark, setLandmark] = useState("")
   const [slotId, setSlotId] = useState(String(slots[0]?.id ?? ""))
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>("COD")
   const [message, setMessage] = useState("")
   const [pending, setPending] = useState(false)
   const pinEditedRef = useRef(false)
@@ -99,6 +153,7 @@ export function CheckoutView({
     })
     setPending(true)
     try {
+      const effectivePaymentMode: PaymentMode = onlinePaymentEnabled ? paymentMode : "COD"
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -111,15 +166,43 @@ export function CheckoutView({
           streetAddress,
           landmark,
           slotId: Number(slotId),
+          paymentMode: effectivePaymentMode,
         }),
       })
-      const body = (await response.json()) as { message?: string; token?: string }
+      const body = (await response.json()) as {
+        message?: string
+        token?: string
+        razorpay?: RazorpayCheckoutPayload
+      }
       if (!response.ok || !body.token) {
         setMessage(body.message ?? "The order could not be placed.")
         return
       }
-      cart.items.forEach((item) => cart.setQuantity(item.key, 0))
-      router.push(`/${locale}/orders/${body.token}`)
+      const orderUrl = `/${locale}/orders/${body.token}`
+      const finishToOrder = () => {
+        cart.items.forEach((item) => cart.setQuantity(item.key, 0))
+        router.push(orderUrl)
+      }
+      if (effectivePaymentMode === "ONLINE" && body.razorpay) {
+        try {
+          const Razorpay = await loadRazorpayCheckout()
+          // Browser return never confirms payment; the signed webhook confirms it on the server.
+          new Razorpay({
+            key: body.razorpay.keyId,
+            amount: body.razorpay.amountPaise,
+            currency: "INR",
+            name: copy.brandName,
+            order_id: body.razorpay.orderId,
+            prefill: { name, contact: phone },
+            handler: finishToOrder,
+            modal: { ondismiss: finishToOrder },
+          }).open()
+        } catch {
+          finishToOrder()
+        }
+        return
+      }
+      finishToOrder()
     } catch {
       setMessage("The order could not be placed.")
     } finally {
@@ -172,7 +255,11 @@ export function CheckoutView({
               onLandmark={setLandmark}
             />
             <SlotChips slots={slots} slotId={slotId} onSlot={setSlotId} />
-            <PaymentChoice />
+            <PaymentChoice
+              onlinePaymentEnabled={onlinePaymentEnabled}
+              paymentMode={paymentMode}
+              onPaymentMode={setPaymentMode}
+            />
             {message ? <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{message}</p> : null}
           </div>
 
@@ -391,24 +478,87 @@ function SlotChips({
   )
 }
 
-function PaymentChoice() {
+function PaymentChoice({
+  onlinePaymentEnabled,
+  paymentMode,
+  onPaymentMode,
+}: {
+  onlinePaymentEnabled: boolean
+  paymentMode: PaymentMode
+  onPaymentMode: (mode: PaymentMode) => void
+}) {
+  if (!onlinePaymentEnabled) {
+    return (
+      <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
+        <h2 className="font-heading text-base font-bold text-ink">4. Payment</h2>
+        <div role="radiogroup" aria-label="Payment method">
+          <div
+            role="radio"
+            aria-checked="true"
+            className="flex min-h-11 items-center justify-between gap-3 rounded-xl border-2 border-ink bg-secondary p-3.5"
+          >
+            <span>
+              <span className="block text-xs font-bold text-ink">Cash on delivery</span>
+              <span className="mt-0.5 block text-[11px] text-muted-foreground">Pay when the order arrives</span>
+            </span>
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-ink" aria-hidden="true">
+              <span className="size-2.5 rounded-full bg-ink" />
+            </span>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  const options: { value: PaymentMode; title: string; subtitle: string }[] = [
+    {
+      value: "ONLINE",
+      title: "UPI / Cards / Netbanking (Razorpay)",
+      subtitle: "Pay securely online before delivery",
+    },
+    {
+      value: "COD",
+      title: "Cash on Delivery",
+      subtitle: "Pay when the order arrives",
+    },
+  ]
+
   return (
     <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
       <h2 className="font-heading text-base font-bold text-ink">4. Payment</h2>
-      <div role="radiogroup" aria-label="Payment method">
-        <div
-          role="radio"
-          aria-checked="true"
-          className="flex min-h-11 items-center justify-between gap-3 rounded-xl border-2 border-ink bg-secondary p-3.5"
-        >
-          <span>
-            <span className="block text-xs font-bold text-ink">Cash on delivery</span>
-            <span className="mt-0.5 block text-[11px] text-muted-foreground">Pay when the order arrives</span>
-          </span>
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-ink" aria-hidden="true">
-            <span className="size-2.5 rounded-full bg-ink" />
-          </span>
-        </div>
+      <div role="radiogroup" aria-label="Payment method" className="flex flex-col gap-2.5">
+        {options.map((option) => {
+          const checked = paymentMode === option.value
+          return (
+            <label
+              key={option.value}
+              className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border-2 p-3.5 focus-within:ring-2 focus-within:ring-ink/30 ${
+                checked ? "border-ink bg-secondary" : "border-border bg-card hover:border-ink"
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMode"
+                value={option.value}
+                checked={checked}
+                onChange={() => onPaymentMode(option.value)}
+                className="sr-only"
+              />
+              <span>
+                <span className="block text-xs font-bold text-ink">{option.title}</span>
+                <span className="mt-0.5 block text-[11px] text-muted-foreground">{option.subtitle}</span>
+              </span>
+              <span
+                className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                  checked ? "border-ink" : "border-border"
+                }`}
+                aria-hidden="true"
+              >
+                {checked ? <span className="size-2.5 rounded-full bg-ink" /> : null}
+              </span>
+            </label>
+          )
+        })}
       </div>
     </section>
   )

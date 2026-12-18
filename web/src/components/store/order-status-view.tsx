@@ -1,4 +1,8 @@
+"use client"
+
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useEffect } from "react"
 import { formatRupees } from "@/lib/money"
 import type { StoreCopy } from "@/server/catalogue"
 import type { OrderStatusPayload } from "@/server/orderLink"
@@ -155,6 +159,7 @@ export function OrderStatusView({
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 lg:max-w-7xl lg:gap-6 lg:px-8 lg:py-8">
+      {order.status === "PendingPayment" ? <PendingPaymentPoller /> : null}
       <OrderStatusHero order={order} name={name} timeline={timeline} whatsapp={whatsapp} locale={locale} />
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_420px] lg:gap-8">
         <div className="flex min-w-0 flex-col gap-5">
@@ -166,6 +171,22 @@ export function OrderStatusView({
       <OrderActions locale={locale} whatsapp={whatsapp} className="lg:hidden" />
     </main>
   )
+}
+
+function PendingPaymentPoller() {
+  const router = useRouter()
+
+  useEffect(() => {
+    let attempts = 0
+    const id = window.setInterval(() => {
+      attempts += 1
+      router.refresh()
+      if (attempts >= 8) window.clearInterval(id)
+    }, 4000)
+    return () => window.clearInterval(id)
+  }, [router])
+
+  return null
 }
 
 function OrderStatusHero({
