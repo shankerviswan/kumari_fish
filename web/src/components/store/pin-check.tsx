@@ -34,6 +34,7 @@ export function buildUnservedHelp(copy: StoreCopy): UnservedHelp {
 }
 
 const DELIVERY_AREA_KEY = "kumari.deliveryArea"
+export const DELIVERY_AREA_EVENT = "kumari:delivery-area-changed"
 
 export function readSavedDeliveryArea(): DeliveryArea | null {
   if (typeof window === "undefined") return null
@@ -63,6 +64,7 @@ export function saveDeliveryArea(area: DeliveryArea) {
   } catch {
     // Ignore storage errors (e.g. restricted browsing contexts).
   }
+  window.dispatchEvent(new CustomEvent<DeliveryArea | null>(DELIVERY_AREA_EVENT, { detail: area }))
 }
 
 export function clearSavedDeliveryArea() {
@@ -72,6 +74,7 @@ export function clearSavedDeliveryArea() {
   } catch {
     // Ignore storage errors.
   }
+  window.dispatchEvent(new CustomEvent<DeliveryArea | null>(DELIVERY_AREA_EVENT, { detail: null }))
 }
 
 export function PinCheck({
@@ -110,16 +113,55 @@ export function PinCheck({
   onConfirmedRef.current = onConfirmed
   const yesRef = useRef(yes)
   yesRef.current = yes
+  const ignoreNextEventRef = useRef(false)
+
+  function persistArea(area: DeliveryArea | null) {
+    ignoreNextEventRef.current = true
+    try {
+      if (area) {
+        saveDeliveryArea(area)
+      } else {
+        clearSavedDeliveryArea()
+      }
+    } finally {
+      ignoreNextEventRef.current = false
+    }
+  }
 
   useEffect(() => {
     const saved = readSavedDeliveryArea()
-    if (!saved) return
-    setPin(saved.pin)
-    setChoice(saved.locality)
-    setConfirmed(true)
-    setEditing(false)
-    setMessage(`${yesRef.current} ${saved.locality}`)
-    onConfirmedRef.current?.(saved)
+    if (saved) {
+      setPin(saved.pin)
+      setChoice(saved.locality)
+      setConfirmed(true)
+      setEditing(false)
+      setMessage(`${yesRef.current} ${saved.locality}`)
+      onConfirmedRef.current?.(saved)
+    }
+
+    const onAreaChanged = (event: Event) => {
+      if (ignoreNextEventRef.current) return
+      const next = (event as CustomEvent<DeliveryArea | null>).detail ?? null
+      if (next) {
+        setPin(next.pin)
+        setChoice(next.locality)
+        setLocalities([])
+        setConfirmed(true)
+        setUnserved(false)
+        setEditing(false)
+        setMessage(`${yesRef.current} ${next.locality}`)
+      } else {
+        setPin("")
+        setChoice("")
+        setLocalities([])
+        setConfirmed(false)
+        setUnserved(false)
+        setEditing(true)
+        setMessage("")
+      }
+    }
+    window.addEventListener(DELIVERY_AREA_EVENT, onAreaChanged)
+    return () => window.removeEventListener(DELIVERY_AREA_EVENT, onAreaChanged)
   }, [])
 
   async function onSubmit(event: React.FormEvent) {
@@ -146,7 +188,7 @@ export function PinCheck({
     if (!locality) {
       setMessage("")
       setConfirmed(false)
-      clearSavedDeliveryArea()
+      persistArea(null)
       onConfirmed?.(null)
       return
     }
@@ -159,10 +201,10 @@ export function PinCheck({
     setEditing(!covered)
     if (covered) {
       const area = { pin: pin.trim(), locality }
-      saveDeliveryArea(area)
+      persistArea(area)
       onConfirmed?.(area)
     } else {
-      clearSavedDeliveryArea()
+      persistArea(null)
       onConfirmed?.(null)
     }
     setMessage(covered ? `${yes} ${locality}` : localityNo)
@@ -178,7 +220,7 @@ export function PinCheck({
     setMessage("")
     setConfirmed(false)
     setUnserved(false)
-    clearSavedDeliveryArea()
+    persistArea(null)
     onConfirmed?.(null)
   }
 

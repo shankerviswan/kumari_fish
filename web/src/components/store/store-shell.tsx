@@ -9,7 +9,13 @@ import { formatRupees } from "@/lib/money"
 import type { StoreCopy } from "@/server/catalogue"
 import { cartSubtotalPaise } from "./cart-view"
 import { useCart } from "./cart-context"
-import { PinCheck, buildUnservedHelp } from "./pin-check"
+import {
+  DELIVERY_AREA_EVENT,
+  PinCheck,
+  buildUnservedHelp,
+  readSavedDeliveryArea,
+  type DeliveryArea,
+} from "./pin-check"
 
 const tagline = {
   en: "Kanyakumari Shop & Online · Est. 1998",
@@ -49,9 +55,19 @@ export function StoreShell({
     pathname.startsWith(`/${locale}/orders`)
   const [barSpace, setBarSpace] = useState("0px")
   const [pinOpen, setPinOpen] = useState(false)
-  const [confirmedArea, setConfirmedArea] = useState<{ pin: string; locality: string } | null>(null)
+  const [confirmedArea, setConfirmedArea] = useState<DeliveryArea | null>(null)
   const tickerAreas = areas.length > 0 ? areas : sampleAreas
   const subtotal = cartSubtotalPaise(cart.items)
+
+  useEffect(() => {
+    setConfirmedArea(readSavedDeliveryArea())
+    const onAreaChanged = (event: Event) => {
+      const next = (event as CustomEvent<DeliveryArea | null>).detail ?? null
+      setConfirmedArea(next)
+    }
+    window.addEventListener(DELIVERY_AREA_EVENT, onAreaChanged)
+    return () => window.removeEventListener(DELIVERY_AREA_EVENT, onAreaChanged)
+  }, [])
 
   useEffect(() => {
     if (!pinOpen) return

@@ -48,6 +48,7 @@ export type OrderStatusPayload = {
   deliveryLocality: string | null;
   streetAddress: string | null;
   landmark: string | null;
+  packingNote: string | null;
   slotName: string | null;
   lines: OrderStatusLine[];
 };
@@ -68,11 +69,12 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
     delivery_locality: string | null;
     street_address: string | null;
     landmark: string | null;
+    packing_note: string | null;
     slot_name: string | null;
   }>(
     `SELECT t.order_id, t.expires_at, o.status, o.payment_status, o.total_paise, o.delivery_paise,
             o.customer_name, o.phone, o.channel,
-            o.delivery_pin, o.delivery_locality, o.street_address, o.landmark,
+            o.delivery_pin, o.delivery_locality, o.street_address, o.landmark, o.packing_note,
             s.name AS slot_name
      FROM order_tokens t
      JOIN orders o ON o.id = t.order_id
@@ -95,7 +97,8 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
     discount_paise: number;
     size_label: string | null;
   }>(
-    `SELECT l.name_en, l.name_ta, l.quantity, l.unit_price_paise, l.discount_paise, v.size_label
+    `SELECT l.name_en, l.name_ta, l.quantity, l.unit_price_paise, l.discount_paise,
+            COALESCE(l.size_label, v.size_label) AS size_label
      FROM order_lines l
      LEFT JOIN variants v ON v.id = l.variant_id
      WHERE l.order_id = $1
@@ -118,6 +121,7 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
     deliveryLocality: row.delivery_locality,
     streetAddress: row.street_address,
     landmark: row.landmark,
+    packingNote: row.packing_note,
     slotName: row.slot_name,
     lines: lines.rows.map((line) => ({
       nameEn: line.name_en,

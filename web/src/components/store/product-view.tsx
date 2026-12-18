@@ -45,20 +45,16 @@ export function ProductView({
     product.shelfLife ? { label: text["product.shelf"], value: product.shelfLife } : null,
     product.saltNote ? { label: text["product.salt"], value: product.saltNote } : null,
     product.packingNotes ? { label: text["product.packing"], value: product.packingNotes } : null,
-    product.ingredients ? { label: text["product.ingredients"], value: product.ingredients } : null,
   ].filter((item): item is { label: string; value: string } => item !== null)
   const sections = [
     [text["product.ingredients"], product.ingredients],
-    [text["product.salt"], product.saltNote],
-    [text["product.shelf"], product.shelfLife],
     [text["product.prepare"], product.howToPrepare],
-    [text["product.packing"], product.packingNotes],
   ].filter((section): section is [string, string] => Boolean(section[1]))
 
   return (
     <main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-5 md:gap-8 md:px-6 md:py-8">
       <Link href={`/${locale}/products`} className="inline-flex min-h-11 items-center text-sm font-bold text-ink">
-        {text["product.back"]}
+        ← All products
       </Link>
 
       <section className="grid items-start gap-6 lg:grid-cols-[minmax(0,460px)_1fr] lg:gap-10">
@@ -136,18 +132,34 @@ export function ProductView({
           />
           {cutoff ? <p className="text-sm text-muted-foreground">{text["product.cutoff"]} {cutoff}</p> : null}
 
-          {sections.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              {sections.map(([title, body]) => (
-                <Accordion key={title} type="single" collapsible className="rounded-xl border border-border bg-card px-4">
-                  <AccordionItem value={title} className="border-b-0 not-last:border-b-0">
-                    <AccordionTrigger className="min-h-11 text-xs font-bold text-ink hover:no-underline">{title}</AccordionTrigger>
-                    <AccordionContent className="text-sm leading-relaxed text-muted-foreground">{body}</AccordionContent>
-                  </AccordionItem>
-                </Accordion>
-              ))}
-            </div>
-          ) : null}
+          <div className="flex flex-col gap-2">
+            {sections.map(([title, body]) => (
+              <Accordion key={title} type="single" collapsible className="rounded-xl border border-border bg-card px-4">
+                <AccordionItem value={title} className="border-b-0 not-last:border-b-0">
+                  <AccordionTrigger className="min-h-11 text-xs font-bold text-ink hover:no-underline">{title}</AccordionTrigger>
+                  <AccordionContent className="text-sm leading-relaxed text-muted-foreground">{body}</AccordionContent>
+                </AccordionItem>
+              </Accordion>
+            ))}
+            <Accordion type="single" collapsible className="rounded-xl border border-border bg-card px-4">
+              <AccordionItem value="delivery-freshness-guarantee" className="border-b-0 not-last:border-b-0">
+                <AccordionTrigger className="min-h-11 text-xs font-bold text-ink hover:no-underline">
+                  Delivery &amp; Freshness Guarantee
+                </AccordionTrigger>
+                <AccordionContent className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
+                  <p>
+                    Every pack is double-vacuum sealed to lock in aroma and keep moisture out, then delivered directly across our local Kanyakumari zones.
+                  </p>
+                  <Link
+                    href={`/${locale}/policies#refund`}
+                    className="inline-flex w-fit items-center font-bold text-ink underline underline-offset-2"
+                  >
+                    Read delivery &amp; refund policy →
+                  </Link>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </div>
         </div>
       </section>
 
@@ -221,7 +233,7 @@ function RelatedCard({
 function AttributeGrid({ attributes }: { attributes: { label: string; value: string }[] }) {
   if (attributes.length === 0) return null
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
       {attributes.map((attribute) => (
         <div key={attribute.label} className="rounded-xl border border-border bg-card p-3" title={attribute.value}>
           <div className="text-[11px] font-semibold text-muted-foreground">{attribute.label}</div>

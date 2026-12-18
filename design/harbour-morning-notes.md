@@ -51,7 +51,7 @@ Shop name, address, phone, hours, and FSSAI come from settings. The free-deliver
 - Cart line prices are display-only `pricePaise`. Checkout still recalculates the payable total from cart keys.
 - Cart delivery uses the first zone’s `charge_paise` and `free_above_paise`. The bill shows Free once the item subtotal meets that threshold. If the zone row is missing, delivery reads “Calculated at checkout”.
 - “Add before checkout” offers up to two sellable catalogue products whose first in-stock size is not already in the cart. There is no curated upsell list.
-- The packing note stays in `sessionStorage` (`kumari-packing-note`). Checkout does not accept a note, so it is still not sent with the order.
+- The packing note is kept in `sessionStorage` (`kumari-packing-note`), carried into checkout (editable, capped at 300 chars), saved on the order, and cleared after checkout.
 - Checkout payment offers UPI / Cards / Netbanking (Razorpay) alongside Cash on Delivery when `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are configured; otherwise it shows the single selected cash-on-delivery tile.
 - Checkout has no shop-pickup choice. The order is delivery to a served locality and PIN, plus a slot.
 - Checkout collects a required street address and an optional landmark alongside PIN and locality, and saves all four on the order.
@@ -84,16 +84,9 @@ Launch blockers (need backend and DB work, not a visual pass):
 
 - **Prepaid checkout.** Razorpay prepaid checkout and signed webhook capture are now wired (enabled automatically when `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are set in `.env`). Run a Test Mode capture before enabling public ordering.
 
-Order status:
-
-- **Live variant size fallback.** `order_lines` has no size column. The status query reads the current `variants.size_label`. If a size label is renamed later, older orders can show the new label. Fix by storing `size_label` on `order_lines` (needs a column).
-
 Cart and checkout:
 
 - **Stale cart price.** A line keeps the `pricePaise` it was added with until it is removed and added again. Checkout still prices from the server, so totals stay correct, but the display can lag a catalogue price change.
-- **Cart empty flash.** The cart can show “empty” for one frame before saved lines load from localStorage.
-- **Missing zone fallback.** With no zone row, `freeAbovePaise` is 0, so the banner says “Free delivery unlocked!” while delivery says “Calculated at checkout”.
-- **Packing note.** The note lives in `sessionStorage` only. Checkout does not send it. Decide whether to add a note field to orders.
 
 Testing and data:
 

@@ -314,6 +314,12 @@ function OrderDetails({ order }: { order: OrderStatusPayload }) {
           {order.slotName ? <p className="mt-0.5 font-bold text-ink tabular-nums">{order.slotName}</p> : null}
           <p className="mt-0.5 text-muted-foreground tabular-nums">{pay}</p>
         </div>
+        {order.packingNote ? (
+          <div className="rounded-xl border border-border bg-background p-3 sm:col-span-2 lg:p-4">
+            <p className="text-[11px] font-semibold text-muted-foreground lg:text-xs">Packing note</p>
+            <p className="mt-0.5 text-ink">{order.packingNote}</p>
+          </div>
+        ) : null}
       </div>
     </section>
   )

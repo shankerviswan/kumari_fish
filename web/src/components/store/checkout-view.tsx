@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { formatRupees } from "@/lib/money"
 import type { StoreCopy } from "@/server/catalogue"
-import { cartSubtotalPaise } from "./cart-view"
+import { cartSubtotalPaise, packingNoteKey } from "./cart-view"
 import { type CartItem, useCart } from "./cart-context"
 import { readSavedDeliveryArea } from "./pin-check"
 
@@ -89,11 +89,16 @@ export function CheckoutView({
   const [locality, setLocality] = useState("")
   const [streetAddress, setStreetAddress] = useState("")
   const [landmark, setLandmark] = useState("")
+  const [packingNote, setPackingNote] = useState("")
   const [slotId, setSlotId] = useState(String(slots[0]?.id ?? ""))
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("COD")
   const [message, setMessage] = useState("")
   const [pending, setPending] = useState(false)
   const pinEditedRef = useRef(false)
+
+  useEffect(() => {
+    setPackingNote(window.sessionStorage.getItem(packingNoteKey) ?? "")
+  }, [])
 
   useEffect(() => {
     const saved = readSavedDeliveryArea()
@@ -118,6 +123,14 @@ export function CheckoutView({
       active = false
     }
   }, [])
+
+  if (!cart.hydrated) {
+    return (
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 md:px-6 md:py-8">
+        <div className="min-h-48 rounded-2xl border border-border bg-card/60 p-8" aria-busy="true" />
+      </main>
+    )
+  }
 
   const subtotal = cartSubtotalPaise(cart.items)
   const delivery = deliveryAmountPaise(subtotal, freeAbovePaise, deliveryChargePaise)
@@ -165,6 +178,7 @@ export function CheckoutView({
           pin,
           streetAddress,
           landmark,
+          packingNote,
           slotId: Number(slotId),
           paymentMode: effectivePaymentMode,
         }),
@@ -181,6 +195,7 @@ export function CheckoutView({
       const orderUrl = `/${locale}/orders/${body.token}`
       const finishToOrder = () => {
         cart.items.forEach((item) => cart.setQuantity(item.key, 0))
+        window.sessionStorage.removeItem(packingNoteKey)
         router.push(orderUrl)
       }
       if (effectivePaymentMode === "ONLINE" && body.razorpay) {
@@ -231,7 +246,14 @@ export function CheckoutView({
         <form onSubmit={onSubmit} className="flex flex-col gap-6">
           <div className="grid items-start gap-6 lg:grid-cols-[1fr_380px] lg:gap-8">
             <div className="flex flex-col gap-4">
-            <OrderSummary items={cart.items} />
+            <OrderSummary
+              items={cart.items}
+              packingNote={packingNote}
+              onPackingNote={(value) => {
+                setPackingNote(value)
+                window.sessionStorage.setItem(packingNoteKey, value)
+              }}
+            />
             <ContactFields name={name} phone={phone} onName={setName} onPhone={setPhone} />
             <DeliverToFields
               pinLabel={copy.text["home.pinLabel"]}
@@ -288,7 +310,15 @@ export function CheckoutView({
   )
 }
 
-function OrderSummary({ items }: { items: CartItem[] }) {
+function OrderSummary({
+  items,
+  packingNote,
+  onPackingNote,
+}: {
+  items: CartItem[]
+  packingNote: string
+  onPackingNote: (value: string) => void
+}) {
   return (
     <section className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4">
       <h2 className="font-heading text-base font-bold text-ink">Order summary</h2>
@@ -303,6 +333,20 @@ function OrderSummary({ items }: { items: CartItem[] }) {
           </li>
         ))}
       </ul>
+      <div className="mt-1 border-t border-border pt-3">
+        <label htmlFor="checkout-packing-note" className="mb-1.5 block text-xs font-bold text-ink">
+          Packing note (optional)
+        </label>
+        <input
+          id="checkout-packing-note"
+          type="text"
+          maxLength={300}
+          value={packingNote}
+          onChange={(event) => onPackingNote(event.target.value)}
+          placeholder="e.g. Pack nethili in two pouches"
+          className="min-h-11 w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-ink placeholder:text-muted-foreground"
+        />
+      </div>
     </section>
   )
 }
@@ -597,12 +641,14 @@ function BillEstimate({
         <span className="text-right">
           {delivery == null ? (
             <span className="font-bold text-ink">Calculated at checkout</span>
-          ) : subtotal > 0 && subtotal >= freeAbovePaise ? (
+          ) : freeAbovePaise > 0 && subtotal > 0 && subtotal >= freeAbovePaise ? (
             <span className="font-bold text-ink">Free</span>
           ) : (
             <>
               <span className="font-bold text-ink tabular-nums">{formatRupees(delivery)}</span>
-              <span className="block text-[10px] text-muted-foreground">Free at {formatRupees(freeAbovePaise)}+</span>
+              {freeAbovePaise > 0 ? (
+                <span className="block text-[10px] text-muted-foreground">Free at {formatRupees(freeAbovePaise)}+</span>
+              ) : null}
             </>
           )}
         </span>
@@ -666,6 +712,6 @@ function PlaceOrderButton({
 
 function deliveryAmountPaise(subtotal: number, freeAbovePaise: number, deliveryChargePaise: number | null) {
   if (deliveryChargePaise == null) return null
-  if (subtotal > 0 && subtotal >= freeAbovePaise) return 0
+  if (freeAbovePaise > 0 && subtotal > 0 && subtotal >= freeAbovePaise) return 0
   return deliveryChargePaise
 }

@@ -14,6 +14,7 @@ export type CartItem = {
 type CartContextValue = {
   items: CartItem[];
   count: number;
+  hydrated: boolean;
   add: (item: Omit<CartItem, "quantity">, quantity: number) => void;
   setQuantity: (key: string, quantity: number) => void;
   open: boolean;
@@ -26,7 +27,7 @@ const storageKey = "kumari-cart";
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [open, setOpen] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     const saved = window.localStorage.getItem(storageKey);
@@ -50,16 +51,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         window.localStorage.removeItem(storageKey);
       }
     }
-    setReady(true);
+    setHydrated(true);
   }, []);
 
   useEffect(() => {
-    if (ready) window.localStorage.setItem(storageKey, JSON.stringify(items));
-  }, [items, ready]);
+    if (hydrated) window.localStorage.setItem(storageKey, JSON.stringify(items));
+  }, [items, hydrated]);
 
   const value = useMemo<CartContextValue>(() => ({
     items,
     count: items.reduce((sum, item) => sum + item.quantity, 0),
+    hydrated,
     open,
     setOpen,
     add: (item, quantity) => {
@@ -76,7 +78,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return [{ ...row, quantity }];
       }));
     },
-  }), [items, open]);
+  }), [items, open, hydrated]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

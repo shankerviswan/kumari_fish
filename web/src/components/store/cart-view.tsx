@@ -7,7 +7,7 @@ import type { ProductCard, StoreCopy } from "@/server/catalogue"
 import { type CartItem, useCart } from "./cart-context"
 import { PinCheck, buildUnservedHelp } from "./pin-check"
 
-const packingNoteKey = "kumari-packing-note"
+export const packingNoteKey = "kumari-packing-note"
 
 export function cartSubtotalPaise(items: CartItem[]) {
   return items.reduce((sum, item) => sum + item.pricePaise * item.quantity, 0)
@@ -27,6 +27,15 @@ export function CartView({
   upsells: ProductCard[]
 }) {
   const cart = useCart()
+
+  if (!cart.hydrated) {
+    return (
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 md:px-6 md:py-8">
+        <div className="min-h-48 rounded-2xl border border-border bg-card/60 p-8" aria-busy="true" />
+      </main>
+    )
+  }
+
   const subtotal = cartSubtotalPaise(cart.items)
   const delivery = deliveryAmountPaise(subtotal, freeAbovePaise, deliveryChargePaise)
   const estimate = subtotal + (delivery ?? 0)
@@ -54,7 +63,9 @@ export function CartView({
             {cart.count} {cart.count === 1 ? "item" : copy.text["nav.items"]}
           </p>
         </div>
-        <FreeDeliveryBanner subtotal={subtotal} freeAbovePaise={freeAbovePaise} />
+        {freeAbovePaise > 0 ? (
+          <FreeDeliveryBanner subtotal={subtotal} freeAbovePaise={freeAbovePaise} />
+        ) : null}
       </section>
 
       {cart.items.length === 0 ? (
@@ -117,7 +128,9 @@ export function CartView({
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
             <div className="min-w-0">
               <p className="text-sm font-bold tabular-nums">{formatRupees(estimate)}</p>
-              <p className="truncate text-[11px] text-turmeric">{freeDeliveryCopy(subtotal, freeAbovePaise)}</p>
+              {freeAbovePaise > 0 ? (
+                <p className="truncate text-[11px] text-turmeric">{freeDeliveryCopy(subtotal, freeAbovePaise)}</p>
+              ) : null}
             </div>
             <Link href={`/${locale}/checkout`} className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-turmeric px-5 text-xs font-bold text-ink">
               Proceed to checkout
@@ -252,6 +265,7 @@ function PackingNote() {
       <input
         id="packing-note"
         type="text"
+        maxLength={300}
         value={note}
         onChange={(event) => setNote(event.target.value)}
         placeholder="e.g. Pack nethili in two pouches"
@@ -286,12 +300,14 @@ function BillSummary({
         <span className="text-right">
           {delivery == null ? (
             <span className="font-bold text-ink">Calculated at checkout</span>
-          ) : subtotal > 0 && subtotal >= freeAbovePaise ? (
+          ) : freeAbovePaise > 0 && subtotal > 0 && subtotal >= freeAbovePaise ? (
             <span className="font-bold text-ink">Free</span>
           ) : (
             <>
               <span className="font-bold text-ink tabular-nums">{formatRupees(delivery)}</span>
-              <span className="block text-[10px] text-muted-foreground">Free at {formatRupees(freeAbovePaise)}+</span>
+              {freeAbovePaise > 0 ? (
+                <span className="block text-[10px] text-muted-foreground">Free at {formatRupees(freeAbovePaise)}+</span>
+              ) : null}
             </>
           )}
         </span>
@@ -309,7 +325,7 @@ function BillSummary({
 
 function deliveryAmountPaise(subtotal: number, freeAbovePaise: number, deliveryChargePaise: number | null) {
   if (deliveryChargePaise == null) return null
-  if (subtotal > 0 && subtotal >= freeAbovePaise) return 0
+  if (freeAbovePaise > 0 && subtotal > 0 && subtotal >= freeAbovePaise) return 0
   return deliveryChargePaise
 }
 

@@ -18,6 +18,7 @@ export type CheckoutInput = {
   pin: string;
   streetAddress: string;
   landmark?: string;
+  packingNote?: string;
   slotId: number;
   couponCode?: string;
   channel: "online" | "cod";
@@ -62,6 +63,8 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
     throw new DomainError("ADDRESS", "Enter your street address for delivery.");
   }
   const landmark = input.landmark?.trim() || null;
+  const rawPackingNote = input.packingNote?.trim() ?? "";
+  const packingNote = rawPackingNote ? rawPackingNote.slice(0, 300) : null;
 
   const settings = await client.query<{
     online_hold_minutes: number;
@@ -172,14 +175,14 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
   const inserted = await client.query<{ id: number }>(
     `INSERT INTO orders (
       status, payment_status, channel, customer_name, phone, slot_id, coupon_id, zone_id,
-      delivery_pin, delivery_locality, street_address, landmark,
+      delivery_pin, delivery_locality, street_address, landmark, packing_note,
       items_paise, discount_paise, delivery_paise, tax_paise, total_paise,
       hold_kind, hold_until
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8,
-      $9, $10, $11, $12,
-      $13, $14, $15, $16, $17,
-      $18, $19
+      $9, $10, $11, $12, $13,
+      $14, $15, $16, $17, $18,
+      $19, $20
     ) RETURNING id`,
     [
       status,
@@ -194,6 +197,7 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
       input.locality.trim(),
       streetAddress,
       landmark,
+      packingNote,
       quote.itemsPaise,
       quote.discountPaise,
       quote.deliveryPaise,
@@ -214,9 +218,9 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
   for (const line of quote.lines) {
     const lineRow = await client.query<{ id: number }>(
       `INSERT INTO order_lines (
-        order_id, line_kind, variant_id, combo_id, name_en, name_ta,
+        order_id, line_kind, variant_id, combo_id, name_en, name_ta, size_label,
         unit_price_paise, quantity, discount_paise, tax_paise, tax_rate_bps
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       RETURNING id`,
       [
         orderId,
@@ -225,6 +229,7 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
         line.comboId,
         line.nameEn,
         line.nameTa,
+        line.sizeLabel ?? null,
         line.unitPricePaise,
         line.quantity,
         line.discountPaise,
@@ -312,6 +317,7 @@ async function loadLines(client: pg.PoolClient, lines: CartLine[]): Promise<Pric
         kind: "variant",
         nameEn: `${variant.name_en} ${variant.size_label}`,
         nameTa: variant.name_ta ? `${variant.name_ta} ${variant.size_label}` : null,
+        sizeLabel: variant.size_label,
         unitPricePaise: variant.price_paise,
         quantity: line.quantity,
         taxRateBps: variant.tax_rate_bps,
@@ -348,6 +354,7 @@ async function loadLines(client: pg.PoolClient, lines: CartLine[]): Promise<Pric
         kind: "combo",
         nameEn: comboRow.name_en,
         nameTa: comboRow.name_ta,
+        sizeLabel: null,
         unitPricePaise: comboRow.price_paise,
         quantity: line.quantity,
         taxRateBps: comboRow.tax_rate_bps,

@@ -12,6 +12,7 @@ type Body = {
   pin?: string
   streetAddress?: string
   landmark?: string
+  packingNote?: string
   slotId?: number
   paymentMode?: "COD" | "ONLINE"
 }
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
         pin: body.pin ?? "",
         streetAddress: body.streetAddress ?? "",
         landmark: body.landmark,
+        packingNote: body.packingNote,
         slotId: Number(body.slotId),
         channel: "online",
       })
@@ -67,6 +69,7 @@ export async function POST(request: Request) {
       pin: body.pin ?? "",
       streetAddress: body.streetAddress ?? "",
       landmark: body.landmark,
+      packingNote: body.packingNote,
       slotId: Number(body.slotId),
       channel: "cod",
     })

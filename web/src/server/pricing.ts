@@ -11,6 +11,7 @@ export type PriceLine = {
   kind: "variant" | "combo";
   nameEn: string;
   nameTa: string | null;
+  sizeLabel?: string | null;
   unitPricePaise: number;
   quantity: number;
   taxRateBps: number;
