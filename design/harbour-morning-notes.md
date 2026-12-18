@@ -10,6 +10,7 @@ Home and Product follow the Harbour Morning exports in `design/design-reference`
 - **Cart:** Accepted. Harbour Morning page at `/[locale]/cart`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-cart.md`.
 - **Checkout:** Accepted. Harbour Morning layout at `/[locale]/checkout`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-checkout.md`. Offers Razorpay online payment alongside COD when Razorpay env keys are set; falls back to COD-only otherwise. The server still prices the order.
 - **Order status:** Accepted. Harbour Morning layout at `/[locale]/orders/[token]`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-order-status.md`.
+- **Policies & Support:** Harbour Morning `v1/` page at `/[locale]/policies` with desktop sticky quick-jump sidebar, mobile anchor pills, and sections for Delivery Policy, Freshness & Refunds, FAQ accordion, Contact & Shop Location, Privacy Policy, and Terms of Service backed by `loadStore()` and DB zone/locality data. All 6 `StoreShell` footer links now route to `/[locale]/policies#<section>`.
 
 ## Delivery scope (do not confuse with UI)
 

@@ -20,12 +20,12 @@ const sampleAreas = ["Nagercoil", "Marthandam", "Thuckalay", "Colachel", "Suchin
 
 const footerLinks = [
   ["footer.home", ""],
-  ["footer.delivery", "#delivery"],
-  ["footer.contact", "#delivery"],
-  ["footer.faq", "#pack"],
-  ["footer.refund", "#delivery"],
-  ["footer.privacy", "#delivery"],
-  ["footer.terms", "#delivery"],
+  ["footer.delivery", "/policies#delivery"],
+  ["footer.contact", "/policies#contact"],
+  ["footer.faq", "/policies#faq"],
+  ["footer.refund", "/policies#refund"],
+  ["footer.privacy", "/policies#privacy"],
+  ["footer.terms", "/policies#terms"],
 ] as const
 
 export function StoreShell({
