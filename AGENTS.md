@@ -4,7 +4,7 @@ Guidance for later storefront work. Keep changes small and easy to follow.
 
 ## Screen work
 
-- Change one screen at a time. Home, Product, and cart Harbour Morning restyles are done. Next is checkout.
+- Change one screen at a time. Home, Product, cart, and checkout Harbour Morning restyles are done. Next is order status.
 - Home phone: `design/design-reference/variant_a_harbour_morning/code.html`
 - Home desktop: `design/design-reference/harbour_morning_home_desktop/code.html`
 - Product phone: `design/design-reference/harbour_morning_product_detail/code.html`
@@ -13,6 +13,8 @@ Guidance for later storefront work. Keep changes small and easy to follow.
 - Cart desktop: `design/design-reference/harbour_morning_cart_desktop/code.html`
 - Checkout phone: `design/design-reference/harbour_morning_checkout/code.html`
 - Checkout desktop: `design/design-reference/harbour_morning_checkout_desktop/code.html`
+- Order status phone: `design/design-reference/harbour_morning_order_confirmation_status/code.html`
+- Order status desktop: `design/design-reference/harbour_morning_order_confirmation_status_desktop/code.html`
 - Copy the layout. Do not copy the prototype HTML, the Tailwind CDN, inline scripts, or remote Stitch photos.
 - Use the existing catalogue images. If a photo is missing, use the matching file in `web/public/catalogue`.
 

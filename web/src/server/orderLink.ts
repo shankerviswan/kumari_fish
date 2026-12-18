@@ -22,18 +22,51 @@ export async function saveOrderToken(
   );
 }
 
-export async function readOrderByToken(token: string, now = new Date()) {
+export type OrderStatusLine = {
+  nameEn: string;
+  nameTa: string | null;
+  quantity: number;
+  lineTotalPaise: number;
+  sizeLabel: string | null;
+};
+
+export type OrderStatusPayload = {
+  orderId: number;
+  status: string;
+  paymentStatus: string;
+  totalPaise: number;
+  deliveryPaise: number;
+  expiresAt: Date;
+  customerName: string | null;
+  phone: string | null;
+  channel: string | null;
+  /** Orders do not store the chosen PIN. */
+  pin: null;
+  /** Orders do not store the chosen locality. */
+  locality: null;
+  slotName: string | null;
+  lines: OrderStatusLine[];
+};
+
+export async function readOrderByToken(token: string, now = new Date()): Promise<OrderStatusPayload> {
   const { getPool } = await import("./db");
   const result = await getPool().query<{
     order_id: number;
     status: string;
     payment_status: string;
     total_paise: number;
+    delivery_paise: number;
     expires_at: Date;
+    customer_name: string | null;
+    phone: string | null;
+    channel: string | null;
+    slot_name: string | null;
   }>(
-    `SELECT t.order_id, t.expires_at, o.status, o.payment_status, o.total_paise
+    `SELECT t.order_id, t.expires_at, o.status, o.payment_status, o.total_paise, o.delivery_paise,
+            o.customer_name, o.phone, o.channel, s.name AS slot_name
      FROM order_tokens t
      JOIN orders o ON o.id = t.order_id
+     LEFT JOIN slots s ON s.id = o.slot_id
      WHERE t.token_hash = $1`,
     [hashToken(token)],
   );
@@ -44,12 +77,42 @@ export async function readOrderByToken(token: string, now = new Date()) {
   if (row.expires_at <= now) {
     throw new DomainError("LINK", "This order link has expired.");
   }
+  const lines = await getPool().query<{
+    name_en: string;
+    name_ta: string | null;
+    quantity: number;
+    unit_price_paise: number;
+    discount_paise: number;
+    size_label: string | null;
+  }>(
+    `SELECT l.name_en, l.name_ta, l.quantity, l.unit_price_paise, l.discount_paise, v.size_label
+     FROM order_lines l
+     LEFT JOIN variants v ON v.id = l.variant_id
+     WHERE l.order_id = $1
+     ORDER BY l.id`,
+    [row.order_id],
+  );
   return {
     orderId: row.order_id,
     status: row.status,
     paymentStatus: row.payment_status,
     totalPaise: row.total_paise,
+    deliveryPaise: row.delivery_paise,
     expiresAt: row.expires_at,
+    customerName: row.customer_name,
+    phone: row.phone,
+    channel: row.channel,
+    pin: null,
+    locality: null,
+    slotName: row.slot_name,
+    lines: lines.rows.map((line) => ({
+      nameEn: line.name_en,
+      nameTa: line.name_ta,
+      quantity: line.quantity,
+      // Prices are tax-inclusive. Tax on the line is not added again.
+      lineTotalPaise: line.unit_price_paise * line.quantity - line.discount_paise,
+      sizeLabel: line.size_label,
+    })),
   };
 }
 

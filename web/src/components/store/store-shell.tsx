@@ -44,7 +44,10 @@ export function StoreShell({
 }) {
   const cart = useCart()
   const pathname = usePathname()
-  const hideShellCartBar = pathname === `/${locale}/cart` || pathname === `/${locale}/checkout`
+  const hideShellCartBar =
+    pathname === `/${locale}/cart` ||
+    pathname === `/${locale}/checkout` ||
+    pathname.startsWith(`/${locale}/orders`)
   const [barSpace, setBarSpace] = useState("0px")
   const tickerAreas = areas.length > 0 ? areas : sampleAreas
   const subtotal = cartSubtotalPaise(cart.items)
