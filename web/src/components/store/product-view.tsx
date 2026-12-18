@@ -57,7 +57,7 @@ export function ProductView({
 
   return (
     <main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-5 md:gap-8 md:px-6 md:py-8">
-      <Link href={`/${locale}`} className="inline-flex min-h-11 items-center text-sm font-bold text-ink">
+      <Link href={`/${locale}/products`} className="inline-flex min-h-11 items-center text-sm font-bold text-ink">
         {text["product.back"]}
       </Link>
 

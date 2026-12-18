@@ -100,9 +100,9 @@ export function HomeView({
             Kanyakumari Shop & Online
           </span>
           <h1 className="text-balance text-base leading-snug font-bold text-card md:text-2xl">{heroTitle}</h1>
-          <a href="#products" className="inline-flex min-h-11 items-center rounded-full bg-turmeric px-4 text-xs font-bold text-ink">
+          <Link href={`/${locale}/products`} className="inline-flex min-h-11 items-center rounded-full bg-turmeric px-4 text-xs font-bold text-ink">
             {heroAction}
-          </a>
+          </Link>
         </div>
       </section>
 
