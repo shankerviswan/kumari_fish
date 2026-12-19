@@ -24,6 +24,11 @@ export type OpsProduct = {
   nameTa: string | null;
   summaryEn: string | null;
   labelEn: string | null;
+  shelfLifeEn: string | null;
+  saltNoteEn: string | null;
+  packingNotesEn: string | null;
+  ingredientsEn: string | null;
+  howToPrepareEn: string | null;
   /** products has no active column in 001_business.sql; derived from whether any variant is sellable. */
   active: boolean;
   variants: OpsVariant[];
@@ -67,6 +72,11 @@ export async function listOpsProducts(): Promise<OpsProductsData> {
       name_ta: string | null;
       summary_en: string | null;
       label_en: string | null;
+      shelf_life_en: string | null;
+      salt_note_en: string | null;
+      packing_notes_en: string | null;
+      ingredients_en: string | null;
+      how_to_prepare_en: string | null;
     }>(
       `SELECT
         p.id,
@@ -76,7 +86,12 @@ export async function listOpsProducts(): Promise<OpsProductsData> {
         COALESCE(en.name, p.slug) AS name_en,
         ta.name AS name_ta,
         en.summary AS summary_en,
-        en.label AS label_en
+        en.label AS label_en,
+        en.shelf_life AS shelf_life_en,
+        en.salt_note AS salt_note_en,
+        en.packing_notes AS packing_notes_en,
+        en.ingredients AS ingredients_en,
+        en.how_to_prepare AS how_to_prepare_en
       FROM products p
       LEFT JOIN product_translations en ON en.product_id = p.id AND en.locale = 'en'
       LEFT JOIN product_translations ta ON ta.product_id = p.id AND ta.locale = 'ta'
@@ -178,6 +193,11 @@ export async function listOpsProducts(): Promise<OpsProductsData> {
       nameTa: row.name_ta,
       summaryEn: row.summary_en,
       labelEn: row.label_en,
+      shelfLifeEn: row.shelf_life_en,
+      saltNoteEn: row.salt_note_en,
+      packingNotesEn: row.packing_notes_en,
+      ingredientsEn: row.ingredients_en,
+      howToPrepareEn: row.how_to_prepare_en,
       active: variants.some((v) => v.sellable > 0),
       variants,
     };
@@ -339,6 +359,36 @@ export type NewVariantInput = {
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ALLOWED_CATEGORIES = new Set(["karuvadu", "oorugai"]);
 
+function validateProductImagePath(raw: string): string {
+  const imagePath = raw.trim();
+  const pathWithoutQuery = imagePath.split("?")[0] ?? "";
+  const isLocalCatalogue =
+    imagePath.startsWith("/catalogue/") &&
+    !imagePath.includes("..") &&
+    !imagePath.includes("\\") &&
+    /\.(jpg|jpeg|png|webp|svg)$/i.test(pathWithoutQuery);
+  const isPayloadMedia =
+    imagePath.startsWith("/api/media/file/") &&
+    pathWithoutQuery.length > "/api/media/file/".length &&
+    !imagePath.includes("..") &&
+    !imagePath.includes("\\") &&
+    !/\s/.test(imagePath) &&
+    /\.(jpg|jpeg|png|webp|gif|avif|svg)$/i.test(pathWithoutQuery);
+
+  if (!isLocalCatalogue && !isPayloadMedia) {
+    throw new DomainError(
+      "VALIDATION",
+      "Choose a valid local /catalogue/ photo or upload an image via /api/media.",
+    );
+  }
+  return imagePath;
+}
+
+function cleanOptionalText(value?: string): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
 export async function createProductWithVariants(input: {
   slug: string;
   categorySlug: string;
@@ -368,10 +418,7 @@ export async function createProductWithVariants(input: {
     throw new DomainError("VALIDATION", "Category must be karuvadu or oorugai.");
   }
 
-  const imagePath = input.imagePath.trim();
-  if (!imagePath.startsWith("/catalogue/") || imagePath.includes("..") || !/\.(jpg|jpeg|png|webp|svg)$/i.test(imagePath)) {
-    throw new DomainError("VALIDATION", "Choose a valid local /catalogue/ photo.");
-  }
+  const imagePath = validateProductImagePath(input.imagePath);
 
   const nameEn = input.nameEn.trim();
   if (!nameEn) {
@@ -417,11 +464,6 @@ export async function createProductWithVariants(input: {
     };
   });
 
-  const cleanOptional = (value?: string): string | null => {
-    const trimmed = value?.trim();
-    return trimmed ? trimmed : null;
-  };
-
   return withTx(async (client) => {
     let productId: number;
     try {
@@ -447,17 +489,17 @@ export async function createProductWithVariants(input: {
       [
         productId,
         nameEn,
-        cleanOptional(input.summaryEn),
-        cleanOptional(input.labelEn),
-        cleanOptional(input.ingredientsEn),
-        cleanOptional(input.saltNoteEn),
-        cleanOptional(input.shelfLifeEn),
-        cleanOptional(input.howToPrepareEn),
-        cleanOptional(input.packingNotesEn),
+        cleanOptionalText(input.summaryEn),
+        cleanOptionalText(input.labelEn),
+        cleanOptionalText(input.ingredientsEn),
+        cleanOptionalText(input.saltNoteEn),
+        cleanOptionalText(input.shelfLifeEn),
+        cleanOptionalText(input.howToPrepareEn),
+        cleanOptionalText(input.packingNotesEn),
       ],
     );
 
-    const nameTa = cleanOptional(input.nameTa);
+    const nameTa = cleanOptionalText(input.nameTa);
     if (nameTa) {
       await client.query(
         `INSERT INTO product_translations (product_id, locale, name)
@@ -502,6 +544,241 @@ export async function createProductWithVariants(input: {
     });
 
     return { productId, slug };
+  });
+}
+
+export async function updateProductDetails(input: {
+  productId: number;
+  categorySlug: string;
+  imagePath: string;
+  nameEn: string;
+  nameTa?: string;
+  summaryEn?: string;
+  labelEn?: string;
+  shelfLifeEn?: string;
+  saltNoteEn?: string;
+  packingNotesEn?: string;
+  ingredientsEn?: string;
+  howToPrepareEn?: string;
+  actor: string;
+}): Promise<{ productId: number; slug: string }> {
+  if (!Number.isInteger(input.productId) || input.productId <= 0) {
+    throw new DomainError("VALIDATION", "A valid productId is required.");
+  }
+
+  const categorySlug = input.categorySlug.trim().toLowerCase();
+  if (!ALLOWED_CATEGORIES.has(categorySlug)) {
+    throw new DomainError("VALIDATION", "Category must be karuvadu or oorugai.");
+  }
+
+  const imagePath = validateProductImagePath(input.imagePath);
+
+  const nameEn = input.nameEn.trim();
+  if (!nameEn) {
+    throw new DomainError("VALIDATION", "English product name is required.");
+  }
+
+  return withTx(async (client) => {
+    const existing = await client.query<{
+      id: number;
+      slug: string;
+      category_slug: string | null;
+      image_path: string | null;
+    }>(
+      `SELECT id, slug, category_slug, image_path
+       FROM products
+       WHERE id = $1
+       FOR UPDATE`,
+      [input.productId],
+    );
+
+    const row = existing.rows[0];
+    if (!row) {
+      throw new DomainError("NOT_FOUND", "Product not found.");
+    }
+
+    await client.query(
+      `UPDATE products
+       SET category_slug = $2, image_path = $3
+       WHERE id = $1`,
+      [input.productId, categorySlug, imagePath],
+    );
+
+    await client.query(
+      `INSERT INTO product_translations (
+         product_id, locale, name, summary, label,
+         ingredients, salt_note, shelf_life, how_to_prepare, packing_notes
+       ) VALUES ($1, 'en', $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (product_id, locale) DO UPDATE SET
+         name = EXCLUDED.name,
+         summary = EXCLUDED.summary,
+         label = EXCLUDED.label,
+         ingredients = EXCLUDED.ingredients,
+         salt_note = EXCLUDED.salt_note,
+         shelf_life = EXCLUDED.shelf_life,
+         how_to_prepare = EXCLUDED.how_to_prepare,
+         packing_notes = EXCLUDED.packing_notes`,
+      [
+        input.productId,
+        nameEn,
+        cleanOptionalText(input.summaryEn),
+        cleanOptionalText(input.labelEn),
+        cleanOptionalText(input.ingredientsEn),
+        cleanOptionalText(input.saltNoteEn),
+        cleanOptionalText(input.shelfLifeEn),
+        cleanOptionalText(input.howToPrepareEn),
+        cleanOptionalText(input.packingNotesEn),
+      ],
+    );
+
+    const nameTa = cleanOptionalText(input.nameTa);
+    if (nameTa) {
+      await client.query(
+        `INSERT INTO product_translations (product_id, locale, name)
+         VALUES ($1, 'ta', $2)
+         ON CONFLICT (product_id, locale) DO UPDATE SET
+           name = EXCLUDED.name`,
+        [input.productId, nameTa],
+      );
+    } else if (input.nameTa !== undefined) {
+      await client.query(
+        `DELETE FROM product_translations
+         WHERE product_id = $1 AND locale = 'ta'`,
+        [input.productId],
+      );
+    }
+
+    await writeAudit(client, {
+      entity: "product",
+      entityId: input.productId,
+      action: "ops_update_product",
+      actor: input.actor,
+      details: {
+        slug: row.slug,
+        before: {
+          categorySlug: row.category_slug,
+          imagePath: row.image_path,
+        },
+        after: {
+          categorySlug,
+          imagePath,
+          nameEn,
+          nameTa,
+        },
+      },
+    });
+
+    return { productId: row.id, slug: row.slug };
+  });
+}
+
+export async function addVariantToProduct(input: {
+  productId: number;
+  sizeLabel: string;
+  pricePaise: number;
+  onHand: number;
+  actor: string;
+}): Promise<OpsVariant> {
+  if (!Number.isInteger(input.productId) || input.productId <= 0) {
+    throw new DomainError("VALIDATION", "A valid productId is required.");
+  }
+
+  const sizeLabel = input.sizeLabel.trim();
+  if (!sizeLabel) {
+    throw new DomainError("VALIDATION", "Pack size label is required (e.g. 250g, 500g, 1kg).");
+  }
+
+  if (!Number.isInteger(input.pricePaise) || input.pricePaise < 0) {
+    throw new DomainError("VALIDATION", "Price must be ₹0 or higher.");
+  }
+
+  if (!Number.isInteger(input.onHand) || input.onHand < 0) {
+    throw new DomainError("VALIDATION", "Initial on-hand stock must be a whole number (0 or higher).");
+  }
+
+  return withTx(async (client) => {
+    const productResult = await client.query<{
+      id: number;
+      slug: string;
+      category_slug: string | null;
+    }>(
+      `SELECT id, slug, category_slug
+       FROM products
+       WHERE id = $1
+       FOR UPDATE`,
+      [input.productId],
+    );
+
+    const product = productResult.rows[0];
+    if (!product) {
+      throw new DomainError("NOT_FOUND", "Product not found.");
+    }
+
+    const dupCheck = await client.query(
+      `SELECT 1
+       FROM variants
+       WHERE product_id = $1 AND lower(size_label) = lower($2)`,
+      [input.productId, sizeLabel],
+    );
+    if ((dupCheck.rowCount ?? 0) > 0) {
+      throw new DomainError("CONFLICT", `Pack size "${sizeLabel}" already exists for this product.`);
+    }
+
+    // Default GST matches seedCatalogue: 5% (500 bps) for karuvadu, 12% (1200 bps) for oorugai.
+    const taxRateBps = product.category_slug === "oorugai" ? 1200 : 500;
+
+    let variantId: number;
+    try {
+      const inserted = await client.query<{ id: number }>(
+        `INSERT INTO variants (product_id, size_label, price_paise, tax_rate_bps, on_hand)
+         VALUES ($1, $2, $3, $4, 0)
+         RETURNING id`,
+        [input.productId, sizeLabel, input.pricePaise, taxRateBps],
+      );
+      variantId = inserted.rows[0].id;
+    } catch (error) {
+      if ((error as { code?: string }).code === "23505") {
+        throw new DomainError("CONFLICT", `Pack size "${sizeLabel}" already exists for this product.`);
+      }
+      throw error;
+    }
+
+    if (input.onHand > 0) {
+      await applyInventory(client, {
+        variantId,
+        type: "received",
+        quantity: input.onHand,
+        actor: input.actor,
+        reason: "ops add variant",
+      });
+    }
+
+    await writeAudit(client, {
+      entity: "variant",
+      entityId: variantId,
+      action: "ops_add_variant",
+      actor: input.actor,
+      details: {
+        productId: input.productId,
+        slug: product.slug,
+        sizeLabel,
+        pricePaise: input.pricePaise,
+        taxRateBps,
+        onHand: input.onHand,
+      },
+    });
+
+    return {
+      id: variantId,
+      sizeLabel,
+      pricePaise: input.pricePaise,
+      taxRateBps,
+      onHand: input.onHand,
+      reserved: 0,
+      committed: 0,
+      sellable: input.onHand,
+      active: input.onHand > 0,
+    };
   });
 }
 

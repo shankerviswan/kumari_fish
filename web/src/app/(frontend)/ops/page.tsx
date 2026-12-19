@@ -111,7 +111,10 @@ export default async function OpsOverviewPage() {
         ) : null}
 
         <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">
-          <div className="rounded-2xl border border-border bg-card p-4">
+          <Link
+            href="/ops/orders?filter=AwaitingConfirmation"
+            className="block rounded-2xl border border-border bg-card p-4 transition-colors hover:border-ink focus-visible:border-ink focus-visible:outline-none"
+          >
             <div className="flex items-center justify-between text-muted-foreground">
               <span className="text-xs font-bold uppercase">Pending Confirm</span>
               <ClockIcon className="size-4 text-turmeric" aria-hidden="true" />
@@ -124,9 +127,12 @@ export default async function OpsOverviewPage() {
                 ? `+ ${overview.pendingPayment} awaiting online payment`
                 : "COD orders awaiting call"}
             </p>
-          </div>
+          </Link>
 
-          <div className="rounded-2xl border border-border bg-card p-4">
+          <Link
+            href="/ops/orders?filter=Confirmed"
+            className="block rounded-2xl border border-border bg-card p-4 transition-colors hover:border-ink focus-visible:border-ink focus-visible:outline-none"
+          >
             <div className="flex items-center justify-between text-muted-foreground">
               <span className="text-xs font-bold uppercase">To Pack</span>
               <PackageIcon className="size-4 text-ink" aria-hidden="true" />
@@ -137,9 +143,12 @@ export default async function OpsOverviewPage() {
             <p className="mt-1 text-xs text-muted-foreground">
               {overview.packed} packed &amp; ready
             </p>
-          </div>
+          </Link>
 
-          <div className="rounded-2xl border border-border bg-card p-4">
+          <Link
+            href="/ops/orders?filter=OutForDelivery"
+            className="block rounded-2xl border border-border bg-card p-4 transition-colors hover:border-ink focus-visible:border-ink focus-visible:outline-none"
+          >
             <div className="flex items-center justify-between text-muted-foreground">
               <span className="text-xs font-bold uppercase">Out for Delivery</span>
               <TruckIcon className="size-4 text-primary" aria-hidden="true" />
@@ -151,16 +160,16 @@ export default async function OpsOverviewPage() {
               {overview.deliveredToday} delivered today
             </p>
             {overview.failedDelivery > 0 ? (
-              <Link
-                href="/ops/orders?filter=FailedDelivery"
-                className="mt-1 inline-block text-xs font-bold text-destructive hover:underline"
-              >
-                {overview.failedDelivery} failed delivery &rarr;
-              </Link>
+              <span className="mt-1.5 inline-flex items-center rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-bold text-destructive">
+                {overview.failedDelivery} failed delivery
+              </span>
             ) : null}
-          </div>
+          </Link>
 
-          <div className="rounded-2xl border border-border bg-card p-4">
+          <Link
+            href="/ops/orders"
+            className="block rounded-2xl border border-border bg-card p-4 transition-colors hover:border-ink focus-visible:border-ink focus-visible:outline-none"
+          >
             <div className="flex items-center justify-between text-muted-foreground">
               <span className="text-xs font-bold uppercase">Today&apos;s Revenue</span>
               <IndianRupeeIcon className="size-4 text-ink" aria-hidden="true" />
@@ -171,9 +180,12 @@ export default async function OpsOverviewPage() {
             <p className="mt-1 text-xs text-muted-foreground">
               {overview.ordersToday} {overview.ordersToday === 1 ? "order" : "orders"} today
             </p>
-          </div>
+          </Link>
 
-          <div className="col-span-2 rounded-2xl border border-border bg-card p-4 sm:col-span-1">
+          <Link
+            href="/ops/products"
+            className="col-span-2 block rounded-2xl border border-border bg-card p-4 transition-colors hover:border-ink focus-visible:border-ink focus-visible:outline-none sm:col-span-1"
+          >
             <div className="flex items-center justify-between text-muted-foreground">
               <span className="text-xs font-bold uppercase">Low Stock</span>
               <AlertTriangleIcon className="size-4 text-destructive" aria-hidden="true" />
@@ -184,7 +196,7 @@ export default async function OpsOverviewPage() {
             <p className="mt-1 text-xs text-muted-foreground">
               Variants with &le; 5 sellable
             </p>
-          </div>
+          </Link>
         </section>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

@@ -298,6 +298,63 @@ export async function updateShopSettings(
   });
 }
 
+export async function createZone(
+  input: {
+    name: string;
+    chargePaise: number;
+    freeAbovePaise: number;
+  },
+  actor = "staff",
+): Promise<OpsZone> {
+  const name = input.name.trim();
+  if (!name) {
+    throw new DomainError("VALIDATION", "Zone name is required.");
+  }
+  const chargePaise = parseNonNegativeInt(input.chargePaise, "Delivery charge");
+  const freeAbovePaise = parseNonNegativeInt(input.freeAbovePaise, "Free delivery threshold");
+
+  return withTx(async (client) => {
+    try {
+      const result = await client.query<{
+        id: number;
+        name: string;
+        charge_paise: number;
+        free_above_paise: number;
+      }>(
+        `INSERT INTO zones (name, charge_paise, free_above_paise)
+         VALUES ($1, $2, $3)
+         RETURNING id, name, charge_paise, free_above_paise`,
+        [name, chargePaise, freeAbovePaise],
+      );
+
+      const created = result.rows[0];
+      await recordAudit(client, "zone", String(created.id), "create", actor, {
+        name: created.name,
+        chargePaise: created.charge_paise,
+        freeAbovePaise: created.free_above_paise,
+      });
+
+      return {
+        id: created.id,
+        name: created.name,
+        chargePaise: created.charge_paise,
+        freeAbovePaise: created.free_above_paise,
+        localities: [],
+      };
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        (error as { code?: string }).code === "23505"
+      ) {
+        throw new DomainError("CONFLICT", "A delivery zone with that name already exists.");
+      }
+      throw error;
+    }
+  });
+}
+
 export async function updateZone(
   input: {
     zoneId: number;

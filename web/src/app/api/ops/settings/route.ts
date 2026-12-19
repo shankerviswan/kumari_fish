@@ -4,6 +4,7 @@ import { DomainError } from "@/server/errors";
 import {
   addLocality,
   createSlot,
+  createZone,
   deleteLocality,
   updateShopSettings,
   updateSlot,
@@ -33,6 +34,12 @@ type SettingsActionBody =
       whatsappE164?: string;
       fssai?: string;
       onlinePaymentsEnabled?: boolean;
+    }
+  | {
+      action: "createZone";
+      name?: string;
+      chargePaise?: number;
+      freeAbovePaise?: number;
     }
   | {
       action: "updateZone";
@@ -124,6 +131,19 @@ export async function POST(request: Request) {
         );
         revalidateOpsAndStorefront();
         return NextResponse.json({ ok: true, shop });
+      }
+
+      case "createZone": {
+        const zone = await createZone(
+          {
+            name: String(body.name ?? ""),
+            chargePaise: requireFiniteNumber(body.chargePaise, "chargePaise"),
+            freeAbovePaise: requireFiniteNumber(body.freeAbovePaise, "freeAbovePaise"),
+          },
+          actor,
+        );
+        revalidateOpsAndStorefront();
+        return NextResponse.json({ ok: true, zone }, { status: 201 });
       }
 
       case "updateZone": {

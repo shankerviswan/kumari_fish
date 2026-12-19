@@ -1,11 +1,13 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   AlertCircleIcon,
   CalendarClockIcon,
   CheckCircle2Icon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   MapPinIcon,
   PlusIcon,
   SaveIcon,
@@ -20,6 +22,8 @@ type Banner = {
   message: string
 } | null
 
+type SettingsTab = "slots" | "zones" | "shop"
+
 function formatSlotCutoff(iso: string): string {
   return new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -29,6 +33,24 @@ function formatSlotCutoff(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(iso))
+}
+
+function isoToIstDatetimeLocal(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ""
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date)
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? ""
+  const hour = get("hour") === "24" ? "00" : get("hour")
+  return `${get("year")}-${get("month")}-${get("day")}T${hour}:${get("minute")}`
 }
 
 function paiseToRupeesInput(paise: number): string {
@@ -68,7 +90,9 @@ function defaultTomorrowDateIst(): string {
   return `${year}-${month}-${day}`
 }
 
-async function postSettingsAction(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+async function postSettingsAction(
+  payload: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
   const response = await fetch("/api/ops/settings", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -151,7 +175,8 @@ function ZoneRowCard({
     if (chargePaise === null || freeAbovePaise === null) {
       setFeedback({
         tone: "error",
-        message: "Enter valid non-negative rupee amounts for delivery charge and free-delivery threshold.",
+        message:
+          "Enter valid non-negative rupee amounts for delivery charge and free-delivery threshold.",
       })
       return
     }
@@ -384,41 +409,60 @@ function SlotRow({
   slot: OpsSlot
   onRefresh: () => void
 }) {
+  const initialCutoffLocal = useMemo(() => isoToIstDatetimeLocal(slot.cutoffAt), [slot.cutoffAt])
   const [capacityInput, setCapacityInput] = useState(String(slot.capacity))
-  const [savingCapacity, setSavingCapacity] = useState(false)
+  const [cutoffInput, setCutoffInput] = useState(initialCutoffLocal)
+  const [savingSlot, setSavingSlot] = useState(false)
   const [toggling, setToggling] = useState(false)
   const [feedback, setFeedback] = useState<Banner>(null)
 
   useEffect(() => {
     setCapacityInput(String(slot.capacity))
-  }, [slot.capacity])
+    setCutoffInput(isoToIstDatetimeLocal(slot.cutoffAt))
+  }, [slot.capacity, slot.cutoffAt])
 
-  async function handleSaveCapacity(event: React.FormEvent) {
+  const parsedCapacity = parseWholeNumber(capacityInput)
+  const cutoffChanged = cutoffInput !== initialCutoffLocal
+  const isDirty = parsedCapacity !== slot.capacity || cutoffChanged
+
+  async function handleSaveSlot(event: React.FormEvent) {
     event.preventDefault()
     const parsed = parseWholeNumber(capacityInput)
     if (parsed === null) {
       setFeedback({ tone: "error", message: "Capacity must be a non-negative whole number." })
       return
     }
-    setSavingCapacity(true)
+    if (!cutoffInput.trim()) {
+      setFeedback({ tone: "error", message: "Cutoff date and time are required." })
+      return
+    }
+
+    setSavingSlot(true)
     try {
-      await postSettingsAction({
+      const payload: Record<string, unknown> = {
         action: "updateSlot",
         slotId: slot.id,
         capacity: parsed,
-      })
+      }
+      if (cutoffChanged) {
+        payload.cutoffAt = cutoffInput
+      }
+      const result = (await postSettingsAction(payload)) as { slot?: OpsSlot }
+      const reopened = !slot.active && Boolean(result.slot?.active)
       setFeedback({
         tone: "success",
-        message: `Updated capacity for "${slot.name}" to ${parsed}.`,
+        message: reopened
+          ? `Reopened "${slot.name}" with cutoff ${formatSlotCutoff(result.slot!.cutoffAt)} and capacity ${parsed}.`
+          : `Saved "${slot.name}" (capacity ${parsed}${cutoffChanged ? `, cutoff updated` : ""}).`,
       })
       onRefresh()
     } catch (error) {
       setFeedback({
         tone: "error",
-        message: error instanceof Error ? error.message : "Could not update slot capacity.",
+        message: error instanceof Error ? error.message : "Could not update delivery slot.",
       })
     } finally {
-      setSavingCapacity(false)
+      setSavingSlot(false)
     }
   }
 
@@ -426,15 +470,30 @@ function SlotRow({
     setToggling(true)
     try {
       const nextActive = !slot.active
-      await postSettingsAction({
+      const payload: Record<string, unknown> = {
         action: "updateSlot",
         slotId: slot.id,
-        active: nextActive,
-      })
+      }
+
+      if (nextActive) {
+        // If staff already picked a future cutoff time in the input, honor it when reopening.
+        const chosenDate = cutoffInput ? new Date(`${cutoffInput}:00+05:30`) : null
+        if (chosenDate && !Number.isNaN(chosenDate.getTime()) && chosenDate.getTime() > Date.now()) {
+          payload.cutoffAt = cutoffInput
+        } else {
+          payload.active = true
+        }
+      } else {
+        payload.active = false
+      }
+
+      const result = (await postSettingsAction(payload)) as { slot?: OpsSlot }
       setFeedback({
         tone: "success",
         message: nextActive
-          ? `Reopened "${slot.name}" for the next 4 hours.`
+          ? result.slot
+            ? `Reopened "${slot.name}" until ${formatSlotCutoff(result.slot.cutoffAt)}.`
+            : `Reopened "${slot.name}".`
           : `Closed "${slot.name}" to new orders.`,
       })
       onRefresh()
@@ -450,7 +509,7 @@ function SlotRow({
 
   return (
     <li className="space-y-2.5 py-3.5">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-bold text-ink">{slot.name}</span>
@@ -465,7 +524,8 @@ function SlotRow({
             </span>
           </div>
           <p className="text-xs text-muted-foreground">
-            Cutoff: <span className="font-semibold text-ink">{formatSlotCutoff(slot.cutoffAt)}</span>{" "}
+            Cutoff:{" "}
+            <span className="font-semibold text-ink">{formatSlotCutoff(slot.cutoffAt)}</span>{" "}
             &middot;{" "}
             <span className="tabular-nums">
               {slot.booked} / {slot.capacity} booked
@@ -473,26 +533,50 @@ function SlotRow({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <form onSubmit={handleSaveCapacity} className="flex items-center gap-1.5">
-            <label className="sr-only" htmlFor={`slot-cap-${slot.id}`}>
-              Capacity for {slot.name}
+        <div className="flex flex-wrap items-end gap-2">
+          <form onSubmit={handleSaveSlot} className="flex flex-wrap items-end gap-2">
+            <label className="block space-y-1" htmlFor={`slot-cutoff-${slot.id}`}>
+              <span className="block text-[10px] font-bold tracking-wide text-muted-foreground uppercase">
+                Cutoff (IST)
+              </span>
+              <input
+                id={`slot-cutoff-${slot.id}`}
+                type="datetime-local"
+                required
+                value={cutoffInput}
+                onChange={(e) => {
+                  setCutoffInput(e.target.value)
+                  setFeedback(null)
+                }}
+                className="min-h-9 rounded-xl border border-border bg-background px-2.5 py-1 text-xs font-semibold text-ink tabular-nums outline-none focus:border-ink"
+              />
             </label>
-            <input
-              id={`slot-cap-${slot.id}`}
-              type="number"
-              min={slot.booked}
-              step={1}
-              value={capacityInput}
-              onChange={(e) => setCapacityInput(e.target.value)}
-              className="w-20 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-ink tabular-nums outline-none focus:border-ink"
-            />
+
+            <label className="block space-y-1" htmlFor={`slot-cap-${slot.id}`}>
+              <span className="block text-[10px] font-bold tracking-wide text-muted-foreground uppercase">
+                Capacity
+              </span>
+              <input
+                id={`slot-cap-${slot.id}`}
+                type="number"
+                min={slot.booked}
+                step={1}
+                value={capacityInput}
+                onChange={(e) => {
+                  setCapacityInput(e.target.value)
+                  setFeedback(null)
+                }}
+                className="min-h-9 w-20 rounded-xl border border-border bg-background px-2.5 py-1 text-xs font-semibold text-ink tabular-nums outline-none focus:border-ink"
+              />
+            </label>
+
             <button
               type="submit"
-              disabled={savingCapacity}
-              className="inline-flex min-h-8 items-center rounded-full border border-border bg-card px-3 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
+              disabled={savingSlot || !isDirty}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-40"
             >
-              {savingCapacity ? "Saving..." : "Set cap"}
+              <SaveIcon className="size-3.5" aria-hidden="true" />
+              <span>{savingSlot ? "Saving..." : "Save"}</span>
             </button>
           </form>
 
@@ -502,11 +586,17 @@ function SlotRow({
             disabled={toggling}
             className={
               slot.active
-                ? "inline-flex min-h-8 items-center rounded-full border border-destructive/30 bg-destructive/10 px-3 text-xs font-bold text-destructive transition-colors hover:bg-destructive/15 disabled:opacity-50"
-                : "inline-flex min-h-8 items-center rounded-full border border-ink/20 bg-secondary px-3 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
+                ? "inline-flex min-h-9 items-center rounded-full border border-destructive/30 bg-destructive/10 px-3 text-xs font-bold text-destructive transition-colors hover:bg-destructive/15 disabled:opacity-50"
+                : "inline-flex min-h-9 items-center rounded-full border border-ink/25 bg-secondary px-3 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
             }
           >
-            {toggling ? "Updating..." : slot.active ? "Close slot" : "Reopen (+4h)"}
+            {toggling
+              ? "Updating..."
+              : slot.active
+                ? "Close slot"
+                : cutoffChanged
+                  ? "Reopen"
+                  : "Reopen (+4h)"}
           </button>
         </div>
       </div>
@@ -526,8 +616,12 @@ export function SettingsOpsView({
   slots: OpsSlot[]
 }) {
   const router = useRouter()
+  const [activeTab, setActiveTab] = useState<SettingsTab>("slots")
+  const [showPastSlots, setShowPastSlots] = useState(false)
+
   const [shopBanner, setShopBanner] = useState<Banner>(null)
   const [addSlotBanner, setAddSlotBanner] = useState<Banner>(null)
+  const [addZoneBanner, setAddZoneBanner] = useState<Banner>(null)
 
   const [brandName, setBrandName] = useState(shop.brandName)
   const [address, setAddress] = useState(shop.address)
@@ -544,6 +638,11 @@ export function SettingsOpsView({
   const [slotCapacity, setSlotCapacity] = useState("25")
   const [creatingSlot, setCreatingSlot] = useState(false)
 
+  const [newZoneName, setNewZoneName] = useState("")
+  const [newZoneCharge, setNewZoneCharge] = useState("40")
+  const [newZoneFreeAbove, setNewZoneFreeAbove] = useState("500")
+  const [creatingZone, setCreatingZone] = useState(false)
+
   useEffect(() => {
     setBrandName(shop.brandName)
     setAddress(shop.address)
@@ -553,6 +652,9 @@ export function SettingsOpsView({
     setFssai(shop.fssai)
     setOnlinePaymentsEnabled(shop.onlinePaymentsEnabled)
   }, [shop])
+
+  const openSlots = useMemo(() => slots.filter((slot) => slot.active), [slots])
+  const pastSlots = useMemo(() => slots.filter((slot) => !slot.active), [slots])
 
   function handleRefresh() {
     router.refresh()
@@ -619,6 +721,51 @@ export function SettingsOpsView({
     }
   }
 
+  async function handleCreateZone(event: React.FormEvent) {
+    event.preventDefault()
+    const chargePaise = rupeesInputToPaise(newZoneCharge)
+    const freeAbovePaise = rupeesInputToPaise(newZoneFreeAbove)
+    if (chargePaise === null || freeAbovePaise === null) {
+      setAddZoneBanner({
+        tone: "error",
+        message:
+          "Enter valid non-negative rupee amounts for delivery charge and free-delivery threshold.",
+      })
+      return
+    }
+    setCreatingZone(true)
+    try {
+      const trimmedName = newZoneName.trim()
+      await postSettingsAction({
+        action: "createZone",
+        name: trimmedName,
+        chargePaise,
+        freeAbovePaise,
+      })
+      setNewZoneName("")
+      setNewZoneCharge("40")
+      setNewZoneFreeAbove("500")
+      setAddZoneBanner({
+        tone: "success",
+        message: `Added delivery zone "${trimmedName}". You can now assign served PIN localities below.`,
+      })
+      handleRefresh()
+    } catch (error) {
+      setAddZoneBanner({
+        tone: "error",
+        message: error instanceof Error ? error.message : "Could not create delivery zone.",
+      })
+    } finally {
+      setCreatingZone(false)
+    }
+  }
+
+  const tabs: Array<{ id: SettingsTab; label: string; count?: number; icon: typeof CalendarClockIcon }> = [
+    { id: "slots", label: "Delivery Slots", count: openSlots.length, icon: CalendarClockIcon },
+    { id: "zones", label: "Zones & PINs", count: zones.length, icon: MapPinIcon },
+    { id: "shop", label: "Shop Details", icon: StoreIcon },
+  ]
+
   return (
     <div className="space-y-6">
       <div>
@@ -626,297 +773,432 @@ export function SettingsOpsView({
           Harbour Morning Operations
         </p>
         <h1 className="mt-1 font-heading text-2xl font-bold text-ink sm:text-3xl">
-          Delivery Zones, Slots &amp; Shop Settings
+          Delivery Slots, Zones &amp; Shop Settings
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Manage storefront identity, local named delivery zones, served PIN localities, and daily
-          delivery runs.
+          Manage daily delivery runs, local named zones and served PIN localities, and storefront
+          identity.
         </p>
       </div>
 
-      {/* Card 1: Shop Details */}
-      <section className="rounded-2xl border border-border bg-card p-5">
-        <div className="flex items-start gap-3 border-b border-border pb-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-ink">
-            <StoreIcon className="size-5" aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="font-heading text-lg font-bold text-ink">Shop Details</h2>
-            <p className="text-xs text-muted-foreground">
-              Shown across the storefront header, footer, checkout, and order status pages.
-            </p>
-          </div>
-        </div>
-
-        <form onSubmit={handleSaveShop} className="mt-4 space-y-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <label className="block">
-              <span className="text-xs font-bold text-ink">Brand name</span>
-              <input
-                type="text"
-                required
-                value={brandName}
-                onChange={(e) => setBrandName(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs font-bold text-ink">Order hours</span>
-              <input
-                type="text"
-                placeholder="e.g. Daily 7:00 AM – 7:00 PM"
-                value={orderHours}
-                onChange={(e) => setOrderHours(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
-              />
-            </label>
-
-            <label className="block md:col-span-2">
-              <span className="text-xs font-bold text-ink">Shop address</span>
-              <textarea
-                rows={2}
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs font-bold text-ink">Phone display</span>
-              <input
-                type="text"
-                placeholder="e.g. +91 98421 00000"
-                value={phoneDisplay}
-                onChange={(e) => setPhoneDisplay(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs font-bold text-ink">WhatsApp E.164 (digits only)</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="e.g. 919842100000 (no + or spaces)"
-                value={whatsappE164}
-                onChange={(e) => setWhatsappE164(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink tabular-nums outline-none focus:border-ink"
-              />
-              <span className="mt-1 block text-[11px] text-muted-foreground">
-                10–15 digits with country code (e.g. 919842100000). Symbols and spaces are stripped
-                on save.
-              </span>
-            </label>
-
-            <label className="block md:col-span-2">
-              <span className="text-xs font-bold text-ink">FSSAI number</span>
-              <input
-                type="text"
-                placeholder="14-digit FSSAI registration number"
-                value={fssai}
-                onChange={(e) => setFssai(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink tabular-nums outline-none focus:border-ink"
-              />
-            </label>
-
-            <div className="flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-4 sm:flex-row sm:items-center sm:justify-between md:col-span-2">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-ink">Online payments (Razorpay)</span>
-                  <span
-                    className={
-                      shop.razorpayConfigured
-                        ? "rounded-full border border-whatsapp/40 bg-whatsapp/15 px-2 py-0.5 text-[11px] font-bold text-ink"
-                        : "rounded-full border border-turmeric/50 bg-secondary px-2 py-0.5 text-[11px] font-bold text-ink"
-                    }
-                  >
-                    {shop.razorpayConfigured ? "Keys configured" : "Keys not configured"}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {shop.razorpayConfigured
-                    ? "Allow customers to pay online via Razorpay at checkout in addition to Cash on Delivery."
-                    : "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not set in the server environment. Checkout stays COD-only until keys are configured."}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={onlinePaymentsEnabled}
-                onClick={() => setOnlinePaymentsEnabled((prev) => !prev)}
-                className={
-                  onlinePaymentsEnabled
-                    ? "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-ink bg-secondary px-3.5 text-xs font-bold text-ink transition-colors"
-                    : "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-xs font-bold text-muted-foreground transition-colors hover:border-ink"
-                }
-              >
+      {/* Harbour Morning Tab Bar */}
+      <div
+        role="tablist"
+        aria-label="Settings sections"
+        className="flex flex-wrap items-center gap-2 border-b border-border pb-3"
+      >
+        {tabs.map((tab) => {
+          const Icon = tab.icon
+          const selected = activeTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveTab(tab.id)}
+              className={
+                selected
+                  ? "inline-flex min-h-10 items-center gap-2 rounded-full bg-ink px-4 text-xs font-bold text-card transition-colors"
+                  : "inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-card px-4 text-xs font-bold text-ink transition-colors hover:border-ink"
+              }
+            >
+              <Icon className="size-3.5" aria-hidden="true" />
+              <span>{tab.label}</span>
+              {tab.count !== undefined ? (
                 <span
                   className={
-                    onlinePaymentsEnabled
-                      ? "size-2.5 rounded-full bg-whatsapp"
-                      : "size-2.5 rounded-full bg-muted-foreground/40"
+                    selected
+                      ? "rounded-full bg-card/20 px-2 py-0.5 text-[11px] font-bold tabular-nums"
+                      : "rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold text-ink tabular-nums"
                   }
-                  aria-hidden="true"
-                />
-                <span>{onlinePaymentsEnabled ? "Enabled" : "Disabled"}</span>
-              </button>
+                >
+                  {tab.count}
+                </span>
+              ) : null}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Tab 1: Delivery Slots */}
+      {activeTab === "slots" ? (
+        <section role="tabpanel" aria-label="Delivery Slots" className="rounded-2xl border border-border bg-card p-5">
+          <div className="flex items-start gap-3 border-b border-border pb-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-ink">
+              <CalendarClockIcon className="size-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="font-heading text-lg font-bold text-ink">Delivery Slots</h2>
+              <p className="text-xs text-muted-foreground">
+                Open morning or evening runs for checkout. Slots stay selectable while their cutoff
+                is in the future and bookings are below capacity.
+              </p>
             </div>
           </div>
 
-          <SectionFeedback banner={shopBanner} onDismiss={() => setShopBanner(null)} />
+          <form
+            onSubmit={handleCreateSlot}
+            className="mt-4 space-y-3 rounded-xl border border-border bg-background/60 p-4"
+          >
+            <p className="text-xs font-bold tracking-wide text-ink uppercase">Add delivery slot</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+              <label className="block lg:col-span-3">
+                <span className="text-xs font-bold text-ink">Name</span>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Morning run"
+                  value={slotName}
+                  onChange={(e) => setSlotName(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink outline-none focus:border-ink"
+                />
+              </label>
 
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={savingShop}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
-            >
-              <SaveIcon className="size-4" aria-hidden="true" />
-              <span>{savingShop ? "Saving..." : "Save shop details"}</span>
-            </button>
+              <label className="block lg:col-span-2">
+                <span className="text-xs font-bold text-ink">Delivery date</span>
+                <input
+                  type="date"
+                  value={deliveryDate}
+                  onChange={(e) => {
+                    const nextDate = e.target.value
+                    setDeliveryDate(nextDate)
+                    if (nextDate && cutoffAt.includes("T")) {
+                      setCutoffAt(`${nextDate}T${cutoffAt.split("T")[1]}`)
+                    }
+                  }}
+                  className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-ink"
+                />
+              </label>
+
+              <label className="block lg:col-span-3">
+                <span className="text-xs font-bold text-ink">Cutoff date/time (IST)</span>
+                <input
+                  type="datetime-local"
+                  required
+                  value={cutoffAt}
+                  onChange={(e) => setCutoffAt(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-ink"
+                />
+              </label>
+
+              <label className="block lg:col-span-2">
+                <span className="text-xs font-bold text-ink">Capacity</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  required
+                  value={slotCapacity}
+                  onChange={(e) => setSlotCapacity(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-ink"
+                />
+              </label>
+
+              <div className="lg:col-span-2">
+                <button
+                  type="submit"
+                  disabled={creatingSlot}
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+                >
+                  <PlusIcon className="size-3.5" aria-hidden="true" />
+                  <span>{creatingSlot ? "Adding..." : "Add slot"}</span>
+                </button>
+              </div>
+            </div>
+
+            <SectionFeedback banner={addSlotBanner} onDismiss={() => setAddSlotBanner(null)} />
+          </form>
+
+          {/* Open Slots */}
+          <div className="mt-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold tracking-wide text-ink uppercase">
+                Open Slots ({openSlots.length})
+              </h3>
+            </div>
+            {openSlots.length === 0 ? (
+              <p className="mt-2 rounded-xl border border-dashed border-border bg-background/40 px-4 py-6 text-center text-xs text-muted-foreground">
+                No open delivery slots right now. Add a slot above or reopen a past slot below.
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-border">
+                {openSlots.map((slot) => (
+                  <SlotRow key={slot.id} slot={slot} onRefresh={handleRefresh} />
+                ))}
+              </ul>
+            )}
           </div>
-        </form>
-      </section>
 
-      {/* Card 2: Delivery Zones & Served Localities */}
-      <section className="rounded-2xl border border-border bg-card p-5">
-        <div className="flex items-start gap-3 border-b border-border pb-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-ink">
-            <MapPinIcon className="size-5" aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="font-heading text-lg font-bold text-ink">
-              Delivery Zones &amp; Served Localities
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Release 1 covers local named zones only. Customers confirm delivery by selecting a
-              served locality for their PIN.
+          {/* Collapsible Past & Closed Slots */}
+          {pastSlots.length > 0 ? (
+            <div className="mt-5 border-t border-border pt-4">
+              <button
+                type="button"
+                aria-expanded={showPastSlots}
+                onClick={() => setShowPastSlots((prev) => !prev)}
+                className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-background px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink"
+              >
+                <span>Past &amp; Closed Slots ({pastSlots.length})</span>
+                {showPastSlots ? (
+                  <ChevronUpIcon className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDownIcon className="size-3.5" aria-hidden="true" />
+                )}
+              </button>
+
+              {showPastSlots ? (
+                <ul className="mt-2 divide-y divide-border">
+                  {pastSlots.map((slot) => (
+                    <SlotRow key={slot.id} slot={slot} onRefresh={handleRefresh} />
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* Tab 2: Zones & PINs */}
+      {activeTab === "zones" ? (
+        <section role="tabpanel" aria-label="Zones and PINs" className="rounded-2xl border border-border bg-card p-5">
+          <div className="flex items-start gap-3 border-b border-border pb-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-ink">
+              <MapPinIcon className="size-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="font-heading text-lg font-bold text-ink">
+                Delivery Zones &amp; Served Localities
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Release 1 covers local named zones only. Customers confirm delivery by selecting a
+                served locality for their PIN.
+              </p>
+            </div>
+          </div>
+
+          {/* Add Delivery Zone inline form */}
+          <form
+            onSubmit={handleCreateZone}
+            className="mt-4 space-y-3 rounded-xl border border-border bg-background/60 p-4"
+          >
+            <p className="text-xs font-bold tracking-wide text-ink uppercase">Add delivery zone</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+              <label className="block lg:col-span-4">
+                <span className="text-xs font-bold text-ink">Zone name</span>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Colachel & Coast"
+                  value={newZoneName}
+                  onChange={(e) => setNewZoneName(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink outline-none focus:border-ink"
+                />
+              </label>
+
+              <label className="block lg:col-span-3">
+                <span className="text-xs font-bold text-ink">Delivery charge (₹)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  required
+                  value={newZoneCharge}
+                  onChange={(e) => setNewZoneCharge(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-ink"
+                />
+              </label>
+
+              <label className="block lg:col-span-3">
+                <span className="text-xs font-bold text-ink">Free above (₹)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  required
+                  value={newZoneFreeAbove}
+                  onChange={(e) => setNewZoneFreeAbove(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-ink"
+                />
+              </label>
+
+              <div className="lg:col-span-2">
+                <button
+                  type="submit"
+                  disabled={creatingZone}
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+                >
+                  <PlusIcon className="size-3.5" aria-hidden="true" />
+                  <span>{creatingZone ? "Adding..." : "Add zone"}</span>
+                </button>
+              </div>
+            </div>
+
+            <SectionFeedback banner={addZoneBanner} onDismiss={() => setAddZoneBanner(null)} />
+          </form>
+
+          {zones.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              No delivery zones found in the database.
             </p>
+          ) : (
+            <div className="mt-4 space-y-4">
+              {zones.map((zone) => (
+                <ZoneRowCard key={zone.id} zone={zone} onRefresh={handleRefresh} />
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {/* Tab 3: Shop Details */}
+      {activeTab === "shop" ? (
+        <section role="tabpanel" aria-label="Shop Details" className="rounded-2xl border border-border bg-card p-5">
+          <div className="flex items-start gap-3 border-b border-border pb-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-ink">
+              <StoreIcon className="size-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="font-heading text-lg font-bold text-ink">Shop Details</h2>
+              <p className="text-xs text-muted-foreground">
+                Shown across the storefront header, footer, checkout, and order status pages.
+              </p>
+            </div>
           </div>
-        </div>
 
-        {zones.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            No delivery zones found in the database.
-          </p>
-        ) : (
-          <div className="mt-4 space-y-4">
-            {zones.map((zone) => (
-              <ZoneRowCard
-                key={zone.id}
-                zone={zone}
-                onRefresh={handleRefresh}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+          <form onSubmit={handleSaveShop} className="mt-4 space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <label className="block">
+                <span className="text-xs font-bold text-ink">Brand name</span>
+                <input
+                  type="text"
+                  required
+                  value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
+                />
+              </label>
 
-      {/* Card 3: Delivery Slots */}
-      <section className="rounded-2xl border border-border bg-card p-5">
-        <div className="flex items-start gap-3 border-b border-border pb-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-ink">
-            <CalendarClockIcon className="size-5" aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="font-heading text-lg font-bold text-ink">Delivery Slots</h2>
-            <p className="text-xs text-muted-foreground">
-              Open morning or evening runs for checkout. Slots stay selectable while their cutoff is
-              in the future and bookings are below capacity.
-            </p>
-          </div>
-        </div>
+              <label className="block">
+                <span className="text-xs font-bold text-ink">Order hours</span>
+                <input
+                  type="text"
+                  placeholder="e.g. Daily 7:00 AM – 7:00 PM"
+                  value={orderHours}
+                  onChange={(e) => setOrderHours(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
+                />
+              </label>
 
-        <form
-          onSubmit={handleCreateSlot}
-          className="mt-4 space-y-3 rounded-xl border border-border bg-background/60 p-4"
-        >
-          <p className="text-xs font-bold tracking-wide text-ink uppercase">Add delivery slot</p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
-            <label className="block lg:col-span-3">
-              <span className="text-xs font-bold text-ink">Name</span>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Morning run"
-                value={slotName}
-                onChange={(e) => setSlotName(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink outline-none focus:border-ink"
-              />
-            </label>
+              <label className="block md:col-span-2">
+                <span className="text-xs font-bold text-ink">Shop address</span>
+                <textarea
+                  rows={2}
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
+                />
+              </label>
 
-            <label className="block lg:col-span-2">
-              <span className="text-xs font-bold text-ink">Delivery date</span>
-              <input
-                type="date"
-                value={deliveryDate}
-                onChange={(e) => {
-                  const nextDate = e.target.value
-                  setDeliveryDate(nextDate)
-                  if (nextDate && cutoffAt.includes("T")) {
-                    setCutoffAt(`${nextDate}T${cutoffAt.split("T")[1]}`)
+              <label className="block">
+                <span className="text-xs font-bold text-ink">Phone display</span>
+                <input
+                  type="text"
+                  placeholder="e.g. +91 98421 00000"
+                  value={phoneDisplay}
+                  onChange={(e) => setPhoneDisplay(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-xs font-bold text-ink">WhatsApp E.164 (digits only)</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="e.g. 919842100000 (no + or spaces)"
+                  value={whatsappE164}
+                  onChange={(e) => setWhatsappE164(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink tabular-nums outline-none focus:border-ink"
+                />
+                <span className="mt-1 block text-[11px] text-muted-foreground">
+                  10–15 digits with country code (e.g. 919842100000). Symbols and spaces are stripped
+                  on save.
+                </span>
+              </label>
+
+              <label className="block md:col-span-2">
+                <span className="text-xs font-bold text-ink">FSSAI number</span>
+                <input
+                  type="text"
+                  placeholder="14-digit FSSAI registration number"
+                  value={fssai}
+                  onChange={(e) => setFssai(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-ink tabular-nums outline-none focus:border-ink"
+                />
+              </label>
+
+              <div className="flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-4 sm:flex-row sm:items-center sm:justify-between md:col-span-2">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-ink">Online payments (Razorpay)</span>
+                    <span
+                      className={
+                        shop.razorpayConfigured
+                          ? "rounded-full border border-whatsapp/40 bg-whatsapp/15 px-2 py-0.5 text-[11px] font-bold text-ink"
+                          : "rounded-full border border-turmeric/50 bg-secondary px-2 py-0.5 text-[11px] font-bold text-ink"
+                      }
+                    >
+                      {shop.razorpayConfigured ? "Keys configured" : "Keys not configured"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {shop.razorpayConfigured
+                      ? "Allow customers to pay online via Razorpay at checkout in addition to Cash on Delivery."
+                      : "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not set in the server environment. Checkout stays COD-only until keys are configured."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={onlinePaymentsEnabled}
+                  onClick={() => setOnlinePaymentsEnabled((prev) => !prev)}
+                  className={
+                    onlinePaymentsEnabled
+                      ? "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-ink bg-secondary px-3.5 text-xs font-bold text-ink transition-colors"
+                      : "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-xs font-bold text-muted-foreground transition-colors hover:border-ink"
                   }
-                }}
-                className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-ink"
-              />
-            </label>
+                >
+                  <span
+                    className={
+                      onlinePaymentsEnabled
+                        ? "size-2.5 rounded-full bg-whatsapp"
+                        : "size-2.5 rounded-full bg-muted-foreground/40"
+                    }
+                    aria-hidden="true"
+                  />
+                  <span>{onlinePaymentsEnabled ? "Enabled" : "Disabled"}</span>
+                </button>
+              </div>
+            </div>
 
-            <label className="block lg:col-span-3">
-              <span className="text-xs font-bold text-ink">Cutoff date/time (IST)</span>
-              <input
-                type="datetime-local"
-                required
-                value={cutoffAt}
-                onChange={(e) => setCutoffAt(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-ink"
-              />
-            </label>
+            <SectionFeedback banner={shopBanner} onDismiss={() => setShopBanner(null)} />
 
-            <label className="block lg:col-span-2">
-              <span className="text-xs font-bold text-ink">Capacity</span>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                required
-                value={slotCapacity}
-                onChange={(e) => setSlotCapacity(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-ink"
-              />
-            </label>
-
-            <div className="lg:col-span-2">
+            <div className="flex justify-end">
               <button
                 type="submit"
-                disabled={creatingSlot}
-                className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+                disabled={savingShop}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
               >
-                <PlusIcon className="size-3.5" aria-hidden="true" />
-                <span>{creatingSlot ? "Adding..." : "Add slot"}</span>
+                <SaveIcon className="size-4" aria-hidden="true" />
+                <span>{savingShop ? "Saving..." : "Save shop details"}</span>
               </button>
             </div>
-          </div>
-
-          <SectionFeedback banner={addSlotBanner} onDismiss={() => setAddSlotBanner(null)} />
-        </form>
-
-        {slots.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            No delivery slots created yet.
-          </p>
-        ) : (
-          <ul className="mt-3 divide-y divide-border">
-            {slots.map((slot) => (
-              <SlotRow
-                key={slot.id}
-                slot={slot}
-                onRefresh={handleRefresh}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
+          </form>
+        </section>
+      ) : null}
     </div>
   )
 }

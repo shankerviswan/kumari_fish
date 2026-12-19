@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import {
   AlertTriangleIcon,
   CheckIcon,
+  ChevronDownIcon,
   ClockIcon,
   MapPinIcon,
   MessageCircleIcon,
@@ -20,17 +21,19 @@ import {
 import { formatRupees } from "@/lib/money"
 import type { OpsOrder } from "@/server/ops"
 
-type FilterKey =
-  | "All"
+type QueueMode = "active" | "completed"
+
+type ActiveFilterKey =
+  | "AllActive"
   | "AwaitingConfirmation"
   | "PendingPayment"
   | "Confirmed"
   | "Packed"
   | "OutForDelivery"
   | "FailedDelivery"
-  | "Delivered"
-  | "Cancelled"
   | "NeedsReview"
+
+type CompletedFilterKey = "AllCompleted" | "Delivered" | "Cancelled"
 
 type TransitionAction = {
   label: string
@@ -42,24 +45,40 @@ type TransitionAction = {
   confirmMessage?: string
 }
 
-const validFilterKeys = new Set<FilterKey>([
-  "All",
+const validActiveFilterKeys = new Set<ActiveFilterKey>([
+  "AllActive",
   "AwaitingConfirmation",
   "PendingPayment",
   "Confirmed",
   "Packed",
   "OutForDelivery",
   "FailedDelivery",
-  "Delivered",
-  "Cancelled",
   "NeedsReview",
 ])
 
-function normalizeFilter(value?: string): FilterKey {
-  if (value && validFilterKeys.has(value as FilterKey)) {
-    return value as FilterKey
+function isCompletedOrder(order: OpsOrder): boolean {
+  return (order.status === "Delivered" || order.status === "Cancelled") && !order.needsReview
+}
+
+function initialQueueMode(value?: string): QueueMode {
+  if (value === "Delivered" || value === "Cancelled") {
+    return "completed"
   }
-  return "All"
+  return "active"
+}
+
+function initialActiveFilter(value?: string): ActiveFilterKey {
+  if (value && validActiveFilterKeys.has(value as ActiveFilterKey)) {
+    return value as ActiveFilterKey
+  }
+  return "AllActive"
+}
+
+function initialCompletedFilter(value?: string): CompletedFilterKey {
+  if (value === "Delivered" || value === "Cancelled") {
+    return value
+  }
+  return "AllCompleted"
 }
 
 const statusLabels: Record<string, string> = {
@@ -250,9 +269,128 @@ function lineDisplayName(nameEn: string, sizeLabel: string | null): string {
   return `${nameEn} (${sizeLabel})`
 }
 
+function OrderDetailsBody({ order }: { order: OpsOrder }) {
+  const waHref = whatsappHrefForPhone(order.phone)
+  const localityPin = [order.deliveryLocality, order.deliveryPin].filter(Boolean).join(" · ")
+
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      {/* Customer & Delivery */}
+      <div className="space-y-2.5 lg:col-span-5">
+        <div>
+          <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+            Customer &amp; Delivery
+          </p>
+          <p className="mt-1 text-base font-bold text-ink">{order.customerName}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={`tel:${order.phone}`}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-background px-3 text-xs font-bold text-ink transition-colors hover:border-ink"
+          >
+            <PhoneIcon className="size-3.5" aria-hidden="true" />
+            <span className="tabular-nums">{order.phone}</span>
+          </a>
+          {waHref ? (
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-whatsapp px-3 text-xs font-bold text-white transition-opacity hover:opacity-90"
+            >
+              <MessageCircleIcon className="size-3.5" aria-hidden="true" />
+              <span>WhatsApp</span>
+            </a>
+          ) : null}
+        </div>
+
+        <div className="flex items-start gap-2 rounded-xl border border-border/80 bg-background/70 p-3 text-xs text-ink">
+          <MapPinIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div className="space-y-0.5">
+            {order.streetAddress ? (
+              <p className="font-semibold text-ink">{order.streetAddress}</p>
+            ) : null}
+            {order.landmark ? (
+              <p className="text-muted-foreground">Landmark: {order.landmark}</p>
+            ) : null}
+            {localityPin ? <p className="font-semibold text-ink">{localityPin}</p> : null}
+          </div>
+        </div>
+
+        {order.packingNote ? (
+          <div className="flex items-start gap-2 rounded-xl border border-turmeric/50 bg-secondary px-3 py-2.5 text-xs text-ink">
+            <StickyNoteIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="text-[11px] font-bold tracking-wide uppercase">Packing Note</p>
+              <p className="mt-0.5 font-medium">{order.packingNote}</p>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Items & Totals */}
+      <div className="flex flex-col justify-between rounded-xl border border-border/80 bg-background/50 p-3.5 lg:col-span-7">
+        <div>
+          <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+            Items ({order.lines.reduce((sum, line) => sum + line.quantity, 0)})
+          </p>
+          <ul className="mt-2 divide-y divide-border/70">
+            {order.lines.map((line) => (
+              <li
+                key={line.id}
+                className="flex items-baseline justify-between gap-3 py-2 text-sm"
+              >
+                <div className="min-w-0">
+                  <span className="font-bold text-ink tabular-nums">{line.quantity} &times;</span>{" "}
+                  <span className="font-semibold text-ink">
+                    {lineDisplayName(line.nameEn, line.sizeLabel)}
+                  </span>
+                </div>
+                <span className="shrink-0 font-bold text-ink tabular-nums">
+                  {formatRupees(line.lineTotalPaise)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="mt-3 space-y-1 border-t border-border pt-3 text-xs">
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span>Subtotal</span>
+            <span className="font-semibold tabular-nums">
+              {formatRupees(order.subtotalPaise)}
+            </span>
+          </div>
+          {order.discountPaise > 0 ? (
+            <div className="flex items-center justify-between text-ink">
+              <span>Discount</span>
+              <span className="font-semibold tabular-nums">
+                &minus;{formatRupees(order.discountPaise)}
+              </span>
+            </div>
+          ) : null}
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span>Delivery</span>
+            <span className="font-semibold tabular-nums">
+              {order.deliveryChargePaise === 0
+                ? "Free"
+                : formatRupees(order.deliveryChargePaise)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between pt-1 text-sm font-bold text-ink">
+            <span>Total</span>
+            <span className="tabular-nums">{formatRupees(order.totalPaise)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function OrdersDispatchView({
   orders,
-  initialFilter = "All",
+  initialFilter = "",
   initialQuery = "",
 }: {
   orders: OpsOrder[]
@@ -261,81 +399,119 @@ export function OrdersDispatchView({
 }) {
   const router = useRouter()
   const [isRefreshing, startRefresh] = useTransition()
-  const [filter, setFilter] = useState<FilterKey>(() => normalizeFilter(initialFilter))
+  const [mode, setMode] = useState<QueueMode>(() => initialQueueMode(initialFilter))
+  const [activeFilter, setActiveFilter] = useState<ActiveFilterKey>(() =>
+    initialActiveFilter(initialFilter),
+  )
+  const [completedFilter, setCompletedFilter] = useState<CompletedFilterKey>(() =>
+    initialCompletedFilter(initialFilter),
+  )
   const [query, setQuery] = useState(initialQuery)
+  const [expandedOrderIds, setExpandedOrderIds] = useState<Record<number, boolean>>({})
   const [busyId, setBusyId] = useState<number | null>(null)
   const [busyTarget, setBusyTarget] = useState<string | null>(null)
   const [cancelPickerOrderId, setCancelPickerOrderId] = useState<number | null>(null)
   const [errorsByOrderId, setErrorsByOrderId] = useState<Record<number, string>>({})
 
   const counts = useMemo(() => {
-    const result: Record<FilterKey, number> = {
-      All: orders.length,
+    const result = {
+      AllActive: 0,
       AwaitingConfirmation: 0,
       PendingPayment: 0,
       Confirmed: 0,
       Packed: 0,
       OutForDelivery: 0,
       FailedDelivery: 0,
+      NeedsReview: 0,
+      AllCompleted: 0,
       Delivered: 0,
       Cancelled: 0,
-      NeedsReview: 0,
     }
+
     for (const order of orders) {
-      if (order.status in result) {
-        result[order.status as FilterKey] += 1
-      }
-      if (order.needsReview) {
-        result.NeedsReview += 1
+      if (isCompletedOrder(order)) {
+        result.AllCompleted += 1
+        if (order.status === "Delivered") result.Delivered += 1
+        if (order.status === "Cancelled") result.Cancelled += 1
+      } else {
+        result.AllActive += 1
+        if (order.status === "AwaitingConfirmation") result.AwaitingConfirmation += 1
+        else if (order.status === "PendingPayment") result.PendingPayment += 1
+        else if (order.status === "Confirmed") result.Confirmed += 1
+        else if (order.status === "Packed") result.Packed += 1
+        else if (order.status === "OutForDelivery") result.OutForDelivery += 1
+        else if (order.status === "FailedDelivery") result.FailedDelivery += 1
+        if (order.needsReview) result.NeedsReview += 1
       }
     }
     return result
   }, [orders])
 
-  const filterPills: { key: FilterKey; label: string }[] = useMemo(() => {
-    const base: { key: FilterKey; label: string }[] = [
-      { key: "All", label: "All" },
-      { key: "AwaitingConfirmation", label: "Pending Confirmation" },
+  const activeFilterPills: { key: ActiveFilterKey; label: string }[] = useMemo(() => {
+    const base: { key: ActiveFilterKey; label: string }[] = [
+      { key: "AllActive", label: "All Active" },
+      { key: "AwaitingConfirmation", label: "Pending Confirm" },
       { key: "PendingPayment", label: "Pending Payment" },
       { key: "Confirmed", label: "Confirmed" },
       { key: "Packed", label: "Packed" },
       { key: "OutForDelivery", label: "Out for Delivery" },
     ]
-    if (counts.FailedDelivery > 0 || filter === "FailedDelivery") {
+    if (counts.FailedDelivery > 0 || activeFilter === "FailedDelivery") {
       base.push({ key: "FailedDelivery", label: "Failed Delivery" })
     }
-    base.push(
-      { key: "Delivered", label: "Delivered" },
-      { key: "Cancelled", label: "Cancelled" },
-      { key: "NeedsReview", label: "Needs Review" },
-    )
+    if (counts.NeedsReview > 0 || activeFilter === "NeedsReview") {
+      base.push({ key: "NeedsReview", label: "Needs Review" })
+    }
     return base
-  }, [counts.FailedDelivery, filter])
+  }, [counts.FailedDelivery, counts.NeedsReview, activeFilter])
+
+  const completedFilterPills: { key: CompletedFilterKey; label: string }[] = [
+    { key: "AllCompleted", label: "All Completed" },
+    { key: "Delivered", label: "Delivered" },
+    { key: "Cancelled", label: "Cancelled" },
+  ]
+
+  const trimmedQuery = query.trim()
+  const isSearching = trimmedQuery.length > 0
 
   const filteredOrders = useMemo(() => {
-    const trimmed = query.trim().toLowerCase()
-    const normalizedId = trimmed.replace(/^#/, "")
-    const queryDigits = trimmed.replace(/\D/g, "")
+    const lower = trimmedQuery.toLowerCase()
+    const normalizedId = lower.replace(/^#/, "")
+    const queryDigits = lower.replace(/\D/g, "")
+
+    if (lower.length > 0) {
+      // Search spans both Active and Completed queues so old #IDs are always found.
+      return orders.filter((order) => {
+        if (String(order.id).includes(normalizedId) && normalizedId.length > 0) return true
+        if (order.customerName.toLowerCase().includes(lower)) return true
+        if (order.phone.toLowerCase().includes(lower)) return true
+        if (queryDigits && order.phone.replace(/\D/g, "").includes(queryDigits)) return true
+        if (order.deliveryPin?.toLowerCase().includes(lower)) return true
+        if (order.deliveryLocality?.toLowerCase().includes(lower)) return true
+        if (order.slotName?.toLowerCase().includes(lower)) return true
+        return false
+      })
+    }
+
+    if (mode === "completed") {
+      return orders.filter((order) => {
+        if (!isCompletedOrder(order)) return false
+        if (completedFilter === "AllCompleted") return true
+        return order.status === completedFilter
+      })
+    }
 
     return orders.filter((order) => {
-      if (filter === "NeedsReview") {
-        if (!order.needsReview) return false
-      } else if (filter !== "All") {
-        if (order.status !== filter) return false
-      }
-
-      if (!trimmed) return true
-
-      if (String(order.id).includes(normalizedId) && normalizedId.length > 0) return true
-      if (order.customerName.toLowerCase().includes(trimmed)) return true
-      if (order.phone.toLowerCase().includes(trimmed)) return true
-      if (queryDigits && order.phone.replace(/\D/g, "").includes(queryDigits)) return true
-      if (order.deliveryPin?.toLowerCase().includes(trimmed)) return true
-      if (order.deliveryLocality?.toLowerCase().includes(trimmed)) return true
-      if (order.slotName?.toLowerCase().includes(trimmed)) return true
-      return false
+      if (isCompletedOrder(order)) return false
+      if (activeFilter === "AllActive") return true
+      if (activeFilter === "NeedsReview") return order.needsReview
+      return order.status === activeFilter
     })
-  }, [orders, filter, query])
+  }, [orders, trimmedQuery, mode, activeFilter, completedFilter])
+
+  function toggleExpanded(orderId: number) {
+    setExpandedOrderIds((prev) => ({ ...prev, [orderId]: !prev[orderId] }))
+  }
 
   async function submitTransition(
     order: OpsOrder,
@@ -454,46 +630,153 @@ export function OrdersDispatchView({
         </div>
       </div>
 
-      <div
-        role="tablist"
-        aria-label="Filter orders by status"
-        className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0"
-      >
-        {filterPills.map((pill) => {
-          const active = filter === pill.key
-          const count = counts[pill.key]
-          const isReviewPill = pill.key === "NeedsReview" && count > 0
-          return (
-            <button
-              key={pill.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setFilter(pill.key)}
+      {/* Top-level 2-mode segmented toggle */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          role="tablist"
+          aria-label="Order queue view"
+          className="inline-flex w-full rounded-full border border-border bg-card p-1 sm:w-auto"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isSearching && mode === "active"}
+            onClick={() => {
+              setMode("active")
+              if (isSearching) setQuery("")
+            }}
+            className={
+              !isSearching && mode === "active"
+                ? "inline-flex min-h-9 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-4 text-xs font-bold text-card transition-colors sm:flex-initial"
+                : "inline-flex min-h-9 flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold text-ink transition-colors hover:bg-background sm:flex-initial"
+            }
+          >
+            <span>Active Queue</span>
+            <span
               className={
-                active
-                  ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-ink bg-ink px-3.5 text-xs font-bold text-card"
-                  : isReviewPill
-                    ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-3.5 text-xs font-bold text-destructive hover:border-destructive"
-                    : "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-ink hover:border-ink"
+                !isSearching && mode === "active"
+                  ? "rounded-full bg-card/20 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-card"
+                  : "rounded-full bg-background px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-muted-foreground"
               }
             >
-              <span>{pill.label}</span>
-              <span
+              {counts.AllActive}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isSearching && mode === "completed"}
+            onClick={() => {
+              setMode("completed")
+              if (isSearching) setQuery("")
+            }}
+            className={
+              !isSearching && mode === "completed"
+                ? "inline-flex min-h-9 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-4 text-xs font-bold text-card transition-colors sm:flex-initial"
+                : "inline-flex min-h-9 flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold text-ink transition-colors hover:bg-background sm:flex-initial"
+            }
+          >
+            <span>Completed &amp; Cancelled</span>
+            <span
+              className={
+                !isSearching && mode === "completed"
+                  ? "rounded-full bg-card/20 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-card"
+                  : "rounded-full bg-background px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-muted-foreground"
+              }
+            >
+              {counts.AllCompleted}
+            </span>
+          </button>
+        </div>
+
+        {isSearching ? (
+          <p className="text-xs font-semibold text-muted-foreground">
+            Searching all orders ({filteredOrders.length}{" "}
+            {filteredOrders.length === 1 ? "match" : "matches"})
+          </p>
+        ) : null}
+      </div>
+
+      {/* Sub-pills for Active Queue or Completed & Cancelled */}
+      {!isSearching && mode === "active" ? (
+        <div
+          role="tablist"
+          aria-label="Filter active orders by status"
+          className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0"
+        >
+          {activeFilterPills.map((pill) => {
+            const active = activeFilter === pill.key
+            const count = counts[pill.key]
+            const isAlertPill =
+              (pill.key === "NeedsReview" || pill.key === "FailedDelivery") && count > 0
+            return (
+              <button
+                key={pill.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveFilter(pill.key)}
                 className={
                   active
-                    ? "rounded-full bg-card/20 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-card"
-                    : isReviewPill
-                      ? "rounded-full bg-destructive/15 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-destructive"
-                      : "rounded-full bg-background px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-muted-foreground"
+                    ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-ink bg-ink px-3.5 text-xs font-bold text-card"
+                    : isAlertPill
+                      ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-3.5 text-xs font-bold text-destructive hover:border-destructive"
+                      : "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-ink hover:border-ink"
                 }
               >
-                {count}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+                <span>{pill.label}</span>
+                <span
+                  className={
+                    active
+                      ? "rounded-full bg-card/20 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-card"
+                      : isAlertPill
+                        ? "rounded-full bg-destructive/15 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-destructive"
+                        : "rounded-full bg-background px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-muted-foreground"
+                  }
+                >
+                  {count}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      ) : !isSearching && mode === "completed" ? (
+        <div
+          role="tablist"
+          aria-label="Filter completed orders by status"
+          className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0"
+        >
+          {completedFilterPills.map((pill) => {
+            const active = completedFilter === pill.key
+            const count = counts[pill.key]
+            return (
+              <button
+                key={pill.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setCompletedFilter(pill.key)}
+                className={
+                  active
+                    ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-ink bg-ink px-3.5 text-xs font-bold text-card"
+                    : "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-ink hover:border-ink"
+                }
+              >
+                <span>{pill.label}</span>
+                <span
+                  className={
+                    active
+                      ? "rounded-full bg-card/20 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-card"
+                      : "rounded-full bg-background px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-muted-foreground"
+                  }
+                >
+                  {count}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
 
       {filteredOrders.length === 0 ? (
         <div className="rounded-2xl border-2 border-border bg-card px-6 py-12 text-center">
@@ -501,19 +784,122 @@ export function OrdersDispatchView({
           <p className="mt-1 text-sm text-muted-foreground">
             {orders.length === 0
               ? "Orders placed on the storefront will appear here for confirmation and dispatch."
-              : "Try switching the status filter or clearing your search query."}
+              : isSearching
+                ? "No orders matched your search across active or completed queues."
+                : mode === "active"
+                  ? "No orders currently in this active stage."
+                  : "No completed or cancelled orders in this view yet."}
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className={mode === "completed" && !isSearching ? "space-y-2.5" : "space-y-4"}>
           {filteredOrders.map((order) => {
+            if (isCompletedOrder(order)) {
+              const isExpanded = Boolean(expandedOrderIds[order.id])
+              const locality =
+                order.deliveryLocality || order.deliveryPin || "Local delivery"
+
+              return (
+                <article
+                  key={order.id}
+                  className="overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-ink/40"
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() => toggleExpanded(order.id)}
+                    className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 text-left transition-colors hover:bg-background/50"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <span className="font-heading text-sm font-bold text-ink tabular-nums">
+                        #{order.id}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${statusPillClass(order.status)}`}
+                      >
+                        {statusLabels[order.status] ?? order.status}
+                      </span>
+                      <span className="truncate text-sm font-semibold text-ink">
+                        {order.customerName}
+                      </span>
+                      <span className="text-xs text-muted-foreground">&middot;</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {locality}
+                      </span>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className="text-sm font-bold text-ink tabular-nums">
+                        {formatRupees(order.totalPaise)}
+                      </span>
+                      <time
+                        dateTime={order.createdAt}
+                        className="hidden text-xs text-muted-foreground sm:inline"
+                      >
+                        {formatOrderTime(order.createdAt)}
+                      </time>
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-ink">
+                        <span>Details</span>
+                        <ChevronDownIcon
+                          className={
+                            isExpanded
+                              ? "size-4 rotate-180 transition-transform"
+                              : "size-4 transition-transform"
+                          }
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </div>
+                  </button>
+
+                  {isExpanded ? (
+                    <div className="space-y-4 border-t border-border bg-background/30 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-bold text-ink uppercase">
+                            {order.paymentMode}
+                          </span>
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 font-bold ${paymentStatusClass(order.paymentStatus)}`}
+                          >
+                            {order.paymentStatus}
+                          </span>
+                          {order.paymentMode === "online" && order.gatewayOrderId ? (
+                            <span
+                              title="Payment gateway order ID"
+                              className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground"
+                            >
+                              {order.gatewayOrderId}
+                            </span>
+                          ) : null}
+                          {order.slotName ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 font-semibold text-ink">
+                              <ClockIcon
+                                className="size-3 text-muted-foreground"
+                                aria-hidden="true"
+                              />
+                              <span>{order.slotName}</span>
+                            </span>
+                          ) : null}
+                        </div>
+                        <time
+                          dateTime={order.createdAt}
+                          className="font-medium text-muted-foreground sm:hidden"
+                        >
+                          {formatOrderTime(order.createdAt)}
+                        </time>
+                      </div>
+
+                      <OrderDetailsBody order={order} />
+                    </div>
+                  ) : null}
+                </article>
+              )
+            }
+
             const actions = getActionsForOrder(order)
             const isBusy = busyId === order.id
             const errorMessage = errorsByOrderId[order.id]
-            const waHref = whatsappHrefForPhone(order.phone)
-            const localityPin = [order.deliveryLocality, order.deliveryPin]
-              .filter(Boolean)
-              .join(" · ")
 
             return (
               <article
@@ -574,7 +960,7 @@ export function OrdersDispatchView({
                   <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-destructive">
                     <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <div className="text-xs">
-                      <p className="font-bold uppercase tracking-wide">Needs Review</p>
+                      <p className="font-bold tracking-wide uppercase">Needs Review</p>
                       {order.reviewReason ? (
                         <p className="mt-0.5 text-destructive/90">{order.reviewReason}</p>
                       ) : null}
@@ -583,125 +969,8 @@ export function OrdersDispatchView({
                 ) : null}
 
                 {/* Body: Customer/Delivery + Items */}
-                <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
-                  {/* Customer & Delivery */}
-                  <div className="space-y-2.5 lg:col-span-5">
-                    <div>
-                      <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-                        Customer &amp; Delivery
-                      </p>
-                      <p className="mt-1 text-base font-bold text-ink">{order.customerName}</p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <a
-                        href={`tel:${order.phone}`}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-background px-3 text-xs font-bold text-ink transition-colors hover:border-ink"
-                      >
-                        <PhoneIcon className="size-3.5" aria-hidden="true" />
-                        <span className="tabular-nums">{order.phone}</span>
-                      </a>
-                      {waHref ? (
-                        <a
-                          href={waHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-whatsapp px-3 text-xs font-bold text-white transition-opacity hover:opacity-90"
-                        >
-                          <MessageCircleIcon className="size-3.5" aria-hidden="true" />
-                          <span>WhatsApp</span>
-                        </a>
-                      ) : null}
-                    </div>
-
-                    <div className="flex items-start gap-2 rounded-xl border border-border/80 bg-background/70 p-3 text-xs text-ink">
-                      <MapPinIcon
-                        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                      <div className="space-y-0.5">
-                        {order.streetAddress ? (
-                          <p className="font-semibold text-ink">{order.streetAddress}</p>
-                        ) : null}
-                        {order.landmark ? (
-                          <p className="text-muted-foreground">Landmark: {order.landmark}</p>
-                        ) : null}
-                        {localityPin ? (
-                          <p className="font-semibold text-ink">{localityPin}</p>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {order.packingNote ? (
-                      <div className="flex items-start gap-2 rounded-xl border border-turmeric/50 bg-secondary px-3 py-2.5 text-xs text-ink">
-                        <StickyNoteIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                        <div>
-                          <p className="font-bold uppercase tracking-wide text-[11px]">
-                            Packing Note
-                          </p>
-                          <p className="mt-0.5 font-medium">{order.packingNote}</p>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Items & Totals */}
-                  <div className="flex flex-col justify-between rounded-xl border border-border/80 bg-background/50 p-3.5 lg:col-span-7">
-                    <div>
-                      <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-                        Items ({order.lines.reduce((sum, line) => sum + line.quantity, 0)})
-                      </p>
-                      <ul className="mt-2 divide-y divide-border/70">
-                        {order.lines.map((line) => (
-                          <li
-                            key={line.id}
-                            className="flex items-baseline justify-between gap-3 py-2 text-sm"
-                          >
-                            <div className="min-w-0">
-                              <span className="font-bold text-ink tabular-nums">
-                                {line.quantity} &times;
-                              </span>{" "}
-                              <span className="font-semibold text-ink">
-                                {lineDisplayName(line.nameEn, line.sizeLabel)}
-                              </span>
-                            </div>
-                            <span className="shrink-0 font-bold text-ink tabular-nums">
-                              {formatRupees(line.lineTotalPaise)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="mt-3 space-y-1 border-t border-border pt-3 text-xs">
-                      <div className="flex items-center justify-between text-muted-foreground">
-                        <span>Subtotal</span>
-                        <span className="font-semibold tabular-nums">
-                          {formatRupees(order.subtotalPaise)}
-                        </span>
-                      </div>
-                      {order.discountPaise > 0 ? (
-                        <div className="flex items-center justify-between text-ink">
-                          <span>Discount</span>
-                          <span className="font-semibold tabular-nums">
-                            &minus;{formatRupees(order.discountPaise)}
-                          </span>
-                        </div>
-                      ) : null}
-                      <div className="flex items-center justify-between text-muted-foreground">
-                        <span>Delivery</span>
-                        <span className="font-semibold tabular-nums">
-                          {order.deliveryChargePaise === 0
-                            ? "Free"
-                            : formatRupees(order.deliveryChargePaise)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between pt-1 text-sm font-bold text-ink">
-                        <span>Total</span>
-                        <span className="tabular-nums">{formatRupees(order.totalPaise)}</span>
-                      </div>
-                    </div>
-                  </div>
+                <div className="mt-4">
+                  <OrderDetailsBody order={order} />
                 </div>
 
                 {/* Inline transition error */}
@@ -732,7 +1001,9 @@ export function OrdersDispatchView({
                             key={`${action.to}-${action.label}`}
                             type="button"
                             disabled={isBusy}
-                            aria-expanded={action.requiresDispositionChoice ? isPickerOpen : undefined}
+                            aria-expanded={
+                              action.requiresDispositionChoice ? isPickerOpen : undefined
+                            }
                             onClick={() => handleTransition(order, action)}
                             className={
                               isPrimary
@@ -755,63 +1026,65 @@ export function OrdersDispatchView({
                       })}
                     </div>
 
-                    {cancelPickerOrderId === order.id ? (() => {
-                      const cancelAction = actions.find((a) => a.requiresDispositionChoice)
-                      if (!cancelAction) return null
-                      return (
-                        <div
-                          role="region"
-                          aria-label={`Cancel disposition for order #${order.id}`}
-                          className="flex flex-col gap-2.5 rounded-xl border border-destructive/40 bg-destructive/5 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
-                        >
-                          <p className="text-xs font-bold text-ink">
-                            Cancel order #{order.id} — choose stock disposition:
-                          </p>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                submitTransition(order, {
-                                  to: cancelAction.to,
-                                  reason: cancelAction.reason,
-                                  disposition: "resaleable",
-                                })
-                              }
-                              className="inline-flex min-h-10 items-center justify-center rounded-full bg-ink px-3.5 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+                    {cancelPickerOrderId === order.id
+                      ? (() => {
+                          const cancelAction = actions.find((a) => a.requiresDispositionChoice)
+                          if (!cancelAction) return null
+                          return (
+                            <div
+                              role="region"
+                              aria-label={`Cancel disposition for order #${order.id}`}
+                              className="flex flex-col gap-2.5 rounded-xl border border-destructive/40 bg-destructive/5 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
                             >
-                              {isBusy && busyTarget === "Cancelled:resaleable"
-                                ? "Updating..."
-                                : "Return to stock"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                submitTransition(order, {
-                                  to: cancelAction.to,
-                                  reason: cancelAction.reason,
-                                  disposition: "damaged",
-                                })
-                              }
-                              className="inline-flex min-h-10 items-center justify-center rounded-full border border-destructive bg-destructive px-3.5 text-xs font-bold text-card transition-opacity hover:opacity-90 disabled:opacity-50"
-                            >
-                              {isBusy && busyTarget === "Cancelled:damaged"
-                                ? "Updating..."
-                                : "Write off as damaged"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => setCancelPickerOrderId(null)}
-                              className="inline-flex min-h-10 items-center justify-center rounded-full border border-border bg-card px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
-                            >
-                              Dismiss
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    })() : null}
+                              <p className="text-xs font-bold text-ink">
+                                Cancel order #{order.id} — choose stock disposition:
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    submitTransition(order, {
+                                      to: cancelAction.to,
+                                      reason: cancelAction.reason,
+                                      disposition: "resaleable",
+                                    })
+                                  }
+                                  className="inline-flex min-h-10 items-center justify-center rounded-full bg-ink px-3.5 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+                                >
+                                  {isBusy && busyTarget === "Cancelled:resaleable"
+                                    ? "Updating..."
+                                    : "Return to stock"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    submitTransition(order, {
+                                      to: cancelAction.to,
+                                      reason: cancelAction.reason,
+                                      disposition: "damaged",
+                                    })
+                                  }
+                                  className="inline-flex min-h-10 items-center justify-center rounded-full border border-destructive bg-destructive px-3.5 text-xs font-bold text-card transition-opacity hover:opacity-90 disabled:opacity-50"
+                                >
+                                  {isBusy && busyTarget === "Cancelled:damaged"
+                                    ? "Updating..."
+                                    : "Write off as damaged"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setCancelPickerOrderId(null)}
+                                  className="inline-flex min-h-10 items-center justify-center rounded-full border border-border bg-card px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
+                                >
+                                  Dismiss
+                                </button>
+                              </div>
+                            </div>
+                          )
+                        })()
+                      : null}
                   </div>
                 ) : null}
               </article>

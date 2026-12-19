@@ -2,8 +2,10 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { DomainError } from "../../../../server/errors";
 import {
+  addVariantToProduct,
   createProductWithVariants,
   toggleComboActive,
+  updateProductDetails,
   updateVariantStockAndPrice,
   type NewVariantInput,
 } from "../../../../server/opsProducts";
@@ -44,6 +46,28 @@ type OpsProductsRequestBody =
       ingredientsEn?: string;
       howToPrepareEn?: string;
       variants?: NewVariantInput[];
+    }
+  | {
+      action: "updateProduct";
+      productId?: number;
+      categorySlug?: string;
+      imagePath?: string;
+      nameEn?: string;
+      nameTa?: string;
+      summaryEn?: string;
+      labelEn?: string;
+      shelfLifeEn?: string;
+      saltNoteEn?: string;
+      packingNotesEn?: string;
+      ingredientsEn?: string;
+      howToPrepareEn?: string;
+    }
+  | {
+      action: "addVariant";
+      productId?: number;
+      sizeLabel?: string;
+      pricePaise?: number;
+      onHand?: number;
     }
   | {
       action: "updateCombo";
@@ -130,6 +154,36 @@ export async function POST(request: Request) {
         });
         revalidateOpsAndStorefront();
         return NextResponse.json({ ok: true, product }, { status: 201 });
+      }
+      case "updateProduct": {
+        const product = await updateProductDetails({
+          productId: requireFiniteNumber(body.productId, "productId"),
+          categorySlug: String(body.categorySlug ?? ""),
+          imagePath: String(body.imagePath ?? ""),
+          nameEn: String(body.nameEn ?? ""),
+          nameTa: body.nameTa,
+          summaryEn: body.summaryEn,
+          labelEn: body.labelEn,
+          shelfLifeEn: body.shelfLifeEn,
+          saltNoteEn: body.saltNoteEn,
+          packingNotesEn: body.packingNotesEn,
+          ingredientsEn: body.ingredientsEn,
+          howToPrepareEn: body.howToPrepareEn,
+          actor,
+        });
+        revalidateOpsAndStorefront();
+        return NextResponse.json({ ok: true, product });
+      }
+      case "addVariant": {
+        const variant = await addVariantToProduct({
+          productId: requireFiniteNumber(body.productId, "productId"),
+          sizeLabel: String(body.sizeLabel ?? ""),
+          pricePaise: requireFiniteNumber(body.pricePaise, "pricePaise"),
+          onHand: requireFiniteNumber(body.onHand, "onHand"),
+          actor,
+        });
+        revalidateOpsAndStorefront();
+        return NextResponse.json({ ok: true, variant }, { status: 201 });
       }
       case "updateCombo": {
         if (typeof body.active !== "boolean") {

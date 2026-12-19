@@ -1,12 +1,14 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   CheckCircle2Icon,
   ChevronDownIcon,
   ChevronUpIcon,
+  ImagePlusIcon,
   PackageIcon,
+  PencilIcon,
   PlusIcon,
   SaveIcon,
   SearchIcon,
@@ -34,6 +36,8 @@ const CATALOGUE_PHOTOS = [
   { path: "/catalogue/process-raised-rack.jpg", label: "process-raised-rack.jpg" },
   { path: "/catalogue/process-vacuum-seal.jpg", label: "process-vacuum-seal.jpg" },
 ] as const
+
+const KNOWN_PHOTO_PATHS = new Set<string>(CATALOGUE_PHOTOS.map((photo) => photo.path))
 
 function paiseToRupeeInput(paise: number): string {
   const rupees = paise / 100
@@ -89,7 +93,174 @@ function sellableBadgeClass(sellable: number): string {
   return "border-whatsapp/40 bg-whatsapp/15 text-ink"
 }
 
+function photoLabelFromPath(path: string): string {
+  const base = path.split("?")[0]?.split("/").pop() ?? path
+  try {
+    return decodeURIComponent(base)
+  } catch {
+    return base
+  }
+}
+
 type Feedback = { kind: "success" | "error"; message: string } | null
+
+function ProductPhotoPicker({
+  value,
+  onChange,
+  altFallback,
+  disabled,
+}: {
+  value: string
+  onChange: (nextPath: string) => void
+  altFallback: string
+  disabled?: boolean
+}) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadFeedback, setUploadFeedback] = useState<Feedback>(null)
+
+  const isCustomPhoto = Boolean(value) && !KNOWN_PHOTO_PATHS.has(value)
+
+  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file) return
+
+    setUploading(true)
+    setUploadFeedback(null)
+    try {
+      const altText =
+        altFallback.trim() ||
+        file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() ||
+        "Product photo"
+      const formData = new FormData()
+      formData.append("file", file)
+      formData.append("alt", altText)
+      // Payload v3 multipart uploads read collection fields from the JSON `_payload` part.
+      formData.append("_payload", JSON.stringify({ alt: altText }))
+
+      const response = await fetch("/api/media", {
+        method: "POST",
+        body: formData,
+        credentials: "same-origin",
+      })
+      const data = (await response.json().catch(() => ({}))) as {
+        doc?: { url?: string }
+        errors?: Array<{ message?: string }>
+        message?: string
+      }
+
+      if (!response.ok || !data.doc?.url) {
+        const message =
+          data.errors?.[0]?.message ??
+          data.message ??
+          `Could not upload photo (HTTP ${response.status}).`
+        setUploadFeedback({ kind: "error", message })
+        return
+      }
+
+      onChange(data.doc.url)
+      setUploadFeedback({
+        kind: "success",
+        message: `Uploaded ${photoLabelFromPath(data.doc.url)}`,
+      })
+    } catch {
+      setUploadFeedback({
+        kind: "error",
+        message: "Network error while uploading photo. Please try again.",
+      })
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start gap-3.5">
+        <div className="size-20 shrink-0 overflow-hidden rounded-xl border-2 border-border bg-background">
+          {value ? (
+            <img
+              src={value}
+              alt={altFallback || "Selected product preview"}
+              className="size-full object-cover"
+            />
+          ) : (
+            <div className="flex size-full items-center justify-center text-muted-foreground">
+              <PackageIcon className="size-5" aria-hidden="true" />
+            </div>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-2">
+          <label className="block space-y-1">
+            <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+              Product Photo
+            </span>
+            <select
+              value={value}
+              disabled={disabled || uploading}
+              onChange={(event) => {
+                onChange(event.target.value)
+                setUploadFeedback(null)
+              }}
+              className="min-h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-ink focus:border-ink focus:outline-none disabled:opacity-50"
+            >
+              {isCustomPhoto ? (
+                <option value={value}>Uploaded: {photoLabelFromPath(value)}</option>
+              ) : null}
+              {CATALOGUE_PHOTOS.map((photo) => (
+                <option key={photo.path} value={photo.path}>
+                  {photo.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              className="sr-only"
+              tabIndex={-1}
+            />
+            <button
+              type="button"
+              disabled={disabled || uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-ink bg-card px-3.5 text-xs font-bold text-ink transition-colors hover:bg-secondary disabled:opacity-50"
+            >
+              <ImagePlusIcon className="size-3.5" aria-hidden="true" />
+              <span>{uploading ? "Uploading..." : "Upload photo"}</span>
+            </button>
+            <span className="text-[11px] text-muted-foreground">
+              Pick a local photo or upload a new image
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {uploadFeedback ? (
+        <div
+          role={uploadFeedback.kind === "error" ? "alert" : "status"}
+          className={
+            uploadFeedback.kind === "error"
+              ? "flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive"
+              : "flex items-center gap-2 rounded-lg border border-whatsapp/40 bg-whatsapp/15 px-3 py-1.5 text-xs font-semibold text-ink"
+          }
+        >
+          {uploadFeedback.kind === "error" ? (
+            <XCircleIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2Icon className="size-3.5 shrink-0" aria-hidden="true" />
+          )}
+          <span className="truncate">{uploadFeedback.message}</span>
+        </div>
+      ) : null}
+    </div>
+  )
+}
 
 function VariantEditorRow({
   variant,
@@ -308,6 +479,555 @@ function VariantEditorRow({
   )
 }
 
+function ProductEditorCard({
+  product,
+  onSaved,
+}: {
+  product: OpsProduct
+  onSaved: () => void
+}) {
+  const [editingDetails, setEditingDetails] = useState(false)
+  const [categorySlug, setCategorySlug] = useState<"karuvadu" | "oorugai">(
+    product.categorySlug === "oorugai" ? "oorugai" : "karuvadu",
+  )
+  const [imagePath, setImagePath] = useState(product.imagePath ?? CATALOGUE_PHOTOS[0].path)
+  const [nameEn, setNameEn] = useState(product.nameEn)
+  const [nameTa, setNameTa] = useState(product.nameTa ?? "")
+  const [labelEn, setLabelEn] = useState(product.labelEn ?? "")
+  const [summaryEn, setSummaryEn] = useState(product.summaryEn ?? "")
+  const [shelfLifeEn, setShelfLifeEn] = useState(product.shelfLifeEn ?? "")
+  const [saltNoteEn, setSaltNoteEn] = useState(product.saltNoteEn ?? "")
+  const [packingNotesEn, setPackingNotesEn] = useState(product.packingNotesEn ?? "")
+  const [ingredientsEn, setIngredientsEn] = useState(product.ingredientsEn ?? "")
+  const [howToPrepareEn, setHowToPrepareEn] = useState(product.howToPrepareEn ?? "")
+  const [savingDetails, setSavingDetails] = useState(false)
+  const [detailsFeedback, setDetailsFeedback] = useState<Feedback>(null)
+
+  const [addingSize, setAddingSize] = useState(false)
+  const [newSizeLabel, setNewSizeLabel] = useState("")
+  const [newPriceRupees, setNewPriceRupees] = useState("")
+  const [newOnHand, setNewOnHand] = useState("10")
+  const [savingNewSize, setSavingNewSize] = useState(false)
+  const [newSizeFeedback, setNewSizeFeedback] = useState<Feedback>(null)
+
+  useEffect(() => {
+    setCategorySlug(product.categorySlug === "oorugai" ? "oorugai" : "karuvadu")
+    setImagePath(product.imagePath ?? CATALOGUE_PHOTOS[0].path)
+    setNameEn(product.nameEn)
+    setNameTa(product.nameTa ?? "")
+    setLabelEn(product.labelEn ?? "")
+    setSummaryEn(product.summaryEn ?? "")
+    setShelfLifeEn(product.shelfLifeEn ?? "")
+    setSaltNoteEn(product.saltNoteEn ?? "")
+    setPackingNotesEn(product.packingNotesEn ?? "")
+    setIngredientsEn(product.ingredientsEn ?? "")
+    setHowToPrepareEn(product.howToPrepareEn ?? "")
+  }, [product])
+
+  async function handleSaveDetails(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (savingDetails) return
+    setSavingDetails(true)
+    setDetailsFeedback(null)
+    try {
+      const response = await fetch("/api/ops/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "updateProduct",
+          productId: product.id,
+          categorySlug,
+          imagePath,
+          nameEn: nameEn.trim(),
+          nameTa: nameTa.trim(),
+          labelEn: labelEn.trim(),
+          summaryEn: summaryEn.trim(),
+          shelfLifeEn: shelfLifeEn.trim(),
+          saltNoteEn: saltNoteEn.trim(),
+          packingNotesEn: packingNotesEn.trim(),
+          ingredientsEn: ingredientsEn.trim(),
+          howToPrepareEn: howToPrepareEn.trim(),
+        }),
+      })
+      const data = (await response.json().catch(() => ({}))) as { error?: string }
+      if (!response.ok) {
+        setDetailsFeedback({
+          kind: "error",
+          message: data.error ?? `Could not update product details (HTTP ${response.status}).`,
+        })
+        return
+      }
+      setDetailsFeedback({
+        kind: "success",
+        message: `Saved details for "${nameEn.trim()}".`,
+      })
+      onSaved()
+    } catch {
+      setDetailsFeedback({
+        kind: "error",
+        message: "Network error while saving product details. Please try again.",
+      })
+    } finally {
+      setSavingDetails(false)
+    }
+  }
+
+  async function handleAddVariant(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (savingNewSize) return
+    setNewSizeFeedback(null)
+
+    const sizeLabel = newSizeLabel.trim()
+    if (!sizeLabel) {
+      setNewSizeFeedback({ kind: "error", message: "Enter a pack size label (e.g. 1kg)." })
+      return
+    }
+    const pricePaise = rupeeInputToPaise(newPriceRupees)
+    if (pricePaise === null) {
+      setNewSizeFeedback({
+        kind: "error",
+        message: "Enter a valid price (₹0 or higher, up to 2 decimals).",
+      })
+      return
+    }
+    const onHand = parseWholeNumber(newOnHand)
+    if (onHand === null) {
+      setNewSizeFeedback({
+        kind: "error",
+        message: "Initial on-hand stock must be a whole number (0 or higher).",
+      })
+      return
+    }
+
+    setSavingNewSize(true)
+    try {
+      const response = await fetch("/api/ops/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "addVariant",
+          productId: product.id,
+          sizeLabel,
+          pricePaise,
+          onHand,
+        }),
+      })
+      const data = (await response.json().catch(() => ({}))) as { error?: string }
+      if (!response.ok) {
+        setNewSizeFeedback({
+          kind: "error",
+          message: data.error ?? `Could not add pack size (HTTP ${response.status}).`,
+        })
+        return
+      }
+      setNewSizeLabel("")
+      setNewPriceRupees("")
+      setNewOnHand("10")
+      setAddingSize(false)
+      setNewSizeFeedback({
+        kind: "success",
+        message: `Added ${sizeLabel} (${formatRupees(pricePaise)}, ${onHand} on hand).`,
+      })
+      onSaved()
+    } catch {
+      setNewSizeFeedback({
+        kind: "error",
+        message: "Network error while adding pack size. Please try again.",
+      })
+    } finally {
+      setSavingNewSize(false)
+    }
+  }
+
+  return (
+    <article className="rounded-2xl border-2 border-border bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3.5 border-b border-border pb-3.5">
+        <div className="flex min-w-0 flex-1 items-start gap-3.5">
+          <div className="size-16 shrink-0 overflow-hidden rounded-xl border border-border bg-background">
+            {product.imagePath ? (
+              <img
+                src={product.imagePath}
+                alt={product.nameEn}
+                className="size-full object-cover"
+              />
+            ) : (
+              <div className="flex size-full items-center justify-center text-muted-foreground">
+                <PackageIcon className="size-5" aria-hidden="true" />
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-heading text-lg font-bold text-ink">{product.nameEn}</h3>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${categoryBadgeClass(product.categorySlug)}`}
+              >
+                {categoryLabel(product.categorySlug)}
+              </span>
+              <span
+                className={
+                  product.active
+                    ? "rounded-full border border-whatsapp/40 bg-whatsapp/15 px-2.5 py-0.5 text-[11px] font-bold text-ink"
+                    : "rounded-full border border-destructive/30 bg-destructive/10 px-2.5 py-0.5 text-[11px] font-bold text-destructive"
+                }
+              >
+                {product.active ? "In stock" : "All sold out"}
+              </span>
+            </div>
+            {product.nameTa ? (
+              <p className="text-xs font-medium text-muted-foreground">{product.nameTa}</p>
+            ) : null}
+            <p className="text-[11px] text-muted-foreground">/{product.slug}</p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setEditingDetails((prev) => !prev)
+            setDetailsFeedback(null)
+          }}
+          aria-expanded={editingDetails}
+          className={
+            editingDetails
+              ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-ink bg-secondary px-3.5 text-xs font-bold text-ink transition-colors"
+              : "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink"
+          }
+        >
+          <PencilIcon className="size-3.5" aria-hidden="true" />
+          <span>Edit details</span>
+          {editingDetails ? (
+            <ChevronUpIcon className="size-3.5" aria-hidden="true" />
+          ) : (
+            <ChevronDownIcon className="size-3.5" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+
+      {/* Collapsible Edit Details Panel */}
+      {editingDetails ? (
+        <form
+          onSubmit={handleSaveDetails}
+          className="mt-3.5 space-y-4 rounded-xl border border-border bg-background/70 p-4"
+        >
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+            <div className="md:col-span-6">
+              <ProductPhotoPicker
+                value={imagePath}
+                onChange={setImagePath}
+                altFallback={nameEn || product.nameEn}
+                disabled={savingDetails}
+              />
+            </div>
+
+            <label className="block space-y-1 md:col-span-3">
+              <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                Category
+              </span>
+              <select
+                value={categorySlug}
+                onChange={(event) =>
+                  setCategorySlug(event.target.value as "karuvadu" | "oorugai")
+                }
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm font-semibold text-ink focus:border-ink focus:outline-none"
+              >
+                <option value="karuvadu">Karuvadu (Dried Fish)</option>
+                <option value="oorugai">Oorugai (Fish Pickle)</option>
+              </select>
+            </label>
+
+            <label className="block space-y-1 md:col-span-3">
+              <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                Badge Label
+              </span>
+              <input
+                type="text"
+                value={labelEn}
+                onChange={(event) => setLabelEn(event.target.value)}
+                placeholder="Sun-dried / Pickle"
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                English Name *
+              </span>
+              <input
+                type="text"
+                required
+                value={nameEn}
+                onChange={(event) => setNameEn(event.target.value)}
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm font-semibold text-ink focus:border-ink focus:outline-none"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                Tamil Name
+              </span>
+              <input
+                type="text"
+                value={nameTa}
+                onChange={(event) => setNameTa(event.target.value)}
+                placeholder="e.g. நெத்திலி கருவாடு"
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1">
+            <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+              Summary
+            </span>
+            <input
+              type="text"
+              value={summaryEn}
+              onChange={(event) => setSummaryEn(event.target.value)}
+              placeholder="Short one-line description shown on product cards"
+              className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+            />
+          </label>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <label className="block space-y-1">
+              <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                Shelf Life
+              </span>
+              <input
+                type="text"
+                value={shelfLifeEn}
+                onChange={(event) => setShelfLifeEn(event.target.value)}
+                placeholder="e.g. 60 days sealed"
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                Salt Note
+              </span>
+              <input
+                type="text"
+                value={saltNoteEn}
+                onChange={(event) => setSaltNoteEn(event.target.value)}
+                placeholder="e.g. Medium sea salt"
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                Packing Notes
+              </span>
+              <input
+                type="text"
+                value={packingNotesEn}
+                onChange={(event) => setPackingNotesEn(event.target.value)}
+                placeholder="e.g. Vacuum-sealed pouch"
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                Ingredients
+              </span>
+              <input
+                type="text"
+                value={ingredientsEn}
+                onChange={(event) => setIngredientsEn(event.target.value)}
+                placeholder="e.g. Coastal fish, sea salt"
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                How to Prepare
+              </span>
+              <input
+                type="text"
+                value={howToPrepareEn}
+                onChange={(event) => setHowToPrepareEn(event.target.value)}
+                placeholder="e.g. Soak 10 mins in warm water, fry with shallots"
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+              />
+            </label>
+          </div>
+
+          {detailsFeedback ? (
+            <div
+              role={detailsFeedback.kind === "error" ? "alert" : "status"}
+              className={
+                detailsFeedback.kind === "error"
+                  ? "flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive"
+                  : "flex items-center gap-2 rounded-lg border border-whatsapp/40 bg-whatsapp/15 px-3 py-2 text-xs font-semibold text-ink"
+              }
+            >
+              {detailsFeedback.kind === "error" ? (
+                <XCircleIcon className="size-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <CheckCircle2Icon className="size-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{detailsFeedback.message}</span>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/80 pt-3">
+            <button
+              type="button"
+              onClick={() => setEditingDetails(false)}
+              className="inline-flex min-h-9 items-center justify-center rounded-full border border-border bg-card px-4 text-xs font-bold text-ink hover:border-ink"
+            >
+              Close
+            </button>
+            <button
+              type="submit"
+              disabled={savingDetails}
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+            >
+              <SaveIcon className="size-3.5" aria-hidden="true" />
+              <span>{savingDetails ? "Saving..." : "Save details"}</span>
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {/* Variants + Inline Add Pack Size */}
+      <div className="mt-3.5 space-y-2.5">
+        {product.variants.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No variants configured.</p>
+        ) : (
+          product.variants.map((variant) => (
+            <VariantEditorRow key={variant.id} variant={variant} onSaved={onSaved} />
+          ))
+        )}
+
+        {addingSize ? (
+          <form
+            onSubmit={handleAddVariant}
+            className="rounded-xl border border-dashed border-ink/40 bg-secondary/40 p-3"
+          >
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 sm:items-end">
+              <label className="block space-y-1 sm:col-span-3">
+                <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                  Size Label *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={newSizeLabel}
+                  onChange={(event) => {
+                    setNewSizeLabel(event.target.value)
+                    setNewSizeFeedback(null)
+                  }}
+                  placeholder="e.g. 1kg"
+                  className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm font-semibold text-ink focus:border-ink focus:outline-none"
+                />
+              </label>
+
+              <label className="block space-y-1 sm:col-span-3">
+                <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                  Price (₹) *
+                </span>
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={newPriceRupees}
+                  onChange={(event) => {
+                    setNewPriceRupees(event.target.value)
+                    setNewSizeFeedback(null)
+                  }}
+                  placeholder="e.g. 640"
+                  className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm font-semibold text-ink tabular-nums focus:border-ink focus:outline-none"
+                />
+              </label>
+
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                  Initial On Hand *
+                </span>
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  value={newOnHand}
+                  onChange={(event) => {
+                    setNewOnHand(event.target.value)
+                    setNewSizeFeedback(null)
+                  }}
+                  className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm font-semibold text-ink tabular-nums focus:border-ink focus:outline-none"
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center gap-2 sm:col-span-4 sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingSize(false)
+                    setNewSizeFeedback(null)
+                  }}
+                  className="inline-flex min-h-10 items-center justify-center rounded-full border border-border bg-card px-3.5 text-xs font-bold text-ink hover:border-ink"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingNewSize}
+                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+                >
+                  <PlusIcon className="size-3.5" aria-hidden="true" />
+                  <span>{savingNewSize ? "Adding..." : "Add size"}</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        ) : (
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setAddingSize(true)
+                setNewSizeFeedback(null)
+              }}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-dashed border-ink/40 bg-background px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink hover:bg-secondary"
+            >
+              <PlusIcon className="size-3.5" aria-hidden="true" />
+              <span>Add pack size</span>
+            </button>
+          </div>
+        )}
+
+        {newSizeFeedback ? (
+          <div
+            role={newSizeFeedback.kind === "error" ? "alert" : "status"}
+            className={
+              newSizeFeedback.kind === "error"
+                ? "flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive"
+                : "flex items-center gap-2 rounded-lg border border-whatsapp/40 bg-whatsapp/15 px-3 py-1.5 text-xs font-semibold text-ink"
+            }
+          >
+            {newSizeFeedback.kind === "error" ? (
+              <XCircleIcon className="size-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <CheckCircle2Icon className="size-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{newSizeFeedback.message}</span>
+          </div>
+        ) : null}
+      </div>
+    </article>
+  )
+}
+
 function ComboEditorCard({
   combo,
   onSaved,
@@ -489,6 +1209,8 @@ type DraftVariant = {
   onHand: string
 }
 
+const NEXT_SIZE_SUGGESTIONS = ["250g", "500g", "1kg", "2kg"]
+
 export function ProductsOpsView({
   products,
   combos,
@@ -498,6 +1220,7 @@ export function ProductsOpsView({
 }) {
   const router = useRouter()
   const [query, setQuery] = useState("")
+  const [onlyLowStock, setOnlyLowStock] = useState(false)
   const [showAddForm, setShowAddForm] = useState(false)
 
   // Add Product form state
@@ -533,15 +1256,19 @@ export function ProductsOpsView({
 
   const filteredProducts = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
-    if (!trimmed) return products
-    return products.filter(
-      (product) =>
+    return products.filter((product) => {
+      if (onlyLowStock && !product.variants.some((variant) => variant.sellable <= 5)) {
+        return false
+      }
+      if (!trimmed) return true
+      return (
         product.nameEn.toLowerCase().includes(trimmed) ||
         (product.nameTa?.toLowerCase().includes(trimmed) ?? false) ||
         product.slug.toLowerCase().includes(trimmed) ||
-        product.categorySlug.toLowerCase().includes(trimmed),
-    )
-  }, [products, query])
+        product.categorySlug.toLowerCase().includes(trimmed)
+      )
+    })
+  }, [products, query, onlyLowStock])
 
   function handleNameEnChange(value: string) {
     setNameEn(value)
@@ -554,6 +1281,15 @@ export function ProductsOpsView({
     setDraftVariants((prev) =>
       prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
     )
+  }
+
+  function addDraftVariantRow() {
+    setDraftVariants((prev) => {
+      const existing = new Set(prev.map((row) => row.sizeLabel.trim().toLowerCase()))
+      const suggested =
+        NEXT_SIZE_SUGGESTIONS.find((size) => !existing.has(size.toLowerCase())) ?? ""
+      return [...prev, { sizeLabel: suggested, priceRupees: "", onHand: "10" }]
+    })
   }
 
   function resetAddForm() {
@@ -675,9 +1411,19 @@ export function ProductsOpsView({
               {combos.length} {combos.length === 1 ? "combo" : "combos"}
             </span>
             {lowStockCount > 0 ? (
-              <span className="rounded-full border border-turmeric/50 bg-secondary px-2.5 py-0.5 font-bold text-ink tabular-nums">
-                {lowStockCount} low / sold out
-              </span>
+              <button
+                type="button"
+                aria-pressed={onlyLowStock}
+                onClick={() => setOnlyLowStock((prev) => !prev)}
+                className={
+                  onlyLowStock
+                    ? "inline-flex items-center gap-1.5 rounded-full border border-ink bg-ink px-3 py-0.5 font-bold text-card tabular-nums transition-colors hover:bg-ink/90"
+                    : "inline-flex items-center gap-1.5 rounded-full border border-turmeric/60 bg-secondary px-3 py-0.5 font-bold text-ink tabular-nums transition-colors hover:border-ink"
+                }
+              >
+                <span>{lowStockCount} low / sold out</span>
+                {onlyLowStock ? <XIcon className="size-3" aria-hidden="true" /> : null}
+              </button>
             ) : null}
           </div>
         </div>
@@ -723,31 +1469,13 @@ export function ProductsOpsView({
 
           <form onSubmit={handleCreateProduct} className="mt-4 space-y-5">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-              {/* Photo selector + preview */}
-              <div className="flex items-center gap-3.5 md:col-span-5">
-                <div className="size-20 shrink-0 overflow-hidden rounded-xl border-2 border-border bg-background">
-                  <img
-                    src={imagePath}
-                    alt="Selected product preview"
-                    className="size-full object-cover"
-                  />
-                </div>
-                <label className="block min-w-0 flex-1 space-y-1">
-                  <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-                    Catalogue Photo (14 local files)
-                  </span>
-                  <select
-                    value={imagePath}
-                    onChange={(event) => setImagePath(event.target.value)}
-                    className="min-h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-ink focus:border-ink focus:outline-none"
-                  >
-                    {CATALOGUE_PHOTOS.map((photo) => (
-                      <option key={photo.path} value={photo.path}>
-                        {photo.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              <div className="md:col-span-6">
+                <ProductPhotoPicker
+                  value={imagePath}
+                  onChange={setImagePath}
+                  altFallback={nameEn || "New product photo"}
+                  disabled={creating}
+                />
               </div>
 
               <label className="block space-y-1 md:col-span-3">
@@ -768,7 +1496,7 @@ export function ProductsOpsView({
                 </select>
               </label>
 
-              <label className="block space-y-1 md:col-span-4">
+              <label className="block space-y-1 md:col-span-3">
                 <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
                   Badge Label
                 </span>
@@ -810,7 +1538,7 @@ export function ProductsOpsView({
                     setSlug(event.target.value)
                   }}
                   placeholder="e.g. sheela-karuvadu"
-                  className="min-h-10 w-full rounded-xl border border-border bg-background px-3 text-sm font-mono text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+                  className="min-h-10 w-full rounded-xl border border-border bg-background px-3 font-mono text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
                 />
               </label>
 
@@ -907,27 +1635,20 @@ export function ProductsOpsView({
               </label>
             </div>
 
-            {/* Initial Pack Sizes (1-2 variants) */}
+            {/* Initial Pack Sizes (unlimited) */}
             <div className="space-y-2.5 rounded-xl border border-border bg-background/60 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold tracking-wide text-ink uppercase">
                   Initial Pack Sizes ({draftVariants.length})
                 </p>
-                {draftVariants.length < 2 ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraftVariants((prev) => [
-                        ...prev,
-                        { sizeLabel: "500g", priceRupees: "340", onHand: "10" },
-                      ])
-                    }
-                    className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-card px-3 text-xs font-bold text-ink hover:border-ink"
-                  >
-                    <PlusIcon className="size-3.5" aria-hidden="true" />
-                    <span>Add 2nd size</span>
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  onClick={addDraftVariantRow}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-card px-3 text-xs font-bold text-ink hover:border-ink"
+                >
+                  <PlusIcon className="size-3.5" aria-hidden="true" />
+                  <span>Add pack size</span>
+                </button>
               </div>
 
               <div className="space-y-2.5">
@@ -1049,7 +1770,7 @@ export function ProductsOpsView({
           <div>
             <h2 className="font-heading text-xl font-bold text-ink">Products &amp; Variants</h2>
             <p className="text-xs text-muted-foreground">
-              Adjust prices and on-hand counts. On-hand cannot drop below reserved + committed stock.
+              Edit details, add pack sizes, and adjust prices or on-hand counts.
             </p>
           </div>
           <div className="relative w-full sm:max-w-xs">
@@ -1084,72 +1805,31 @@ export function ProductsOpsView({
             <p className="mt-1 text-sm text-muted-foreground">
               {products.length === 0
                 ? "Use Add Product above to add your first karuvadu or oorugai item."
-                : "Try clearing your search filter."}
+                : onlyLowStock
+                  ? "No products match the current low / sold-out filter."
+                  : "Try clearing your search filter."}
             </p>
+            {onlyLowStock || query ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyLowStock(false)
+                  setQuery("")
+                }}
+                className="mt-3 inline-flex min-h-9 items-center rounded-full border border-ink bg-secondary px-4 text-xs font-bold text-ink"
+              >
+                Show all products
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="space-y-4">
             {filteredProducts.map((product) => (
-              <article
+              <ProductEditorCard
                 key={product.id}
-                className="rounded-2xl border-2 border-border bg-card p-4 sm:p-5"
-              >
-                <div className="flex flex-wrap items-start gap-3.5 border-b border-border pb-3.5">
-                  <div className="size-16 shrink-0 overflow-hidden rounded-xl border border-border bg-background">
-                    {product.imagePath ? (
-                      <img
-                        src={product.imagePath}
-                        alt={product.nameEn}
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex size-full items-center justify-center text-muted-foreground">
-                        <PackageIcon className="size-5" aria-hidden="true" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-heading text-lg font-bold text-ink">
-                        {product.nameEn}
-                      </h3>
-                      <span
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${categoryBadgeClass(product.categorySlug)}`}
-                      >
-                        {categoryLabel(product.categorySlug)}
-                      </span>
-                      <span
-                        className={
-                          product.active
-                            ? "rounded-full border border-whatsapp/40 bg-whatsapp/15 px-2.5 py-0.5 text-[11px] font-bold text-ink"
-                            : "rounded-full border border-destructive/30 bg-destructive/10 px-2.5 py-0.5 text-[11px] font-bold text-destructive"
-                        }
-                      >
-                        {product.active ? "In stock" : "All sold out"}
-                      </span>
-                    </div>
-                    {product.nameTa ? (
-                      <p className="text-xs font-medium text-muted-foreground">{product.nameTa}</p>
-                    ) : null}
-                    <p className="text-[11px] text-muted-foreground">/{product.slug}</p>
-                  </div>
-                </div>
-
-                <div className="mt-3.5 space-y-2.5">
-                  {product.variants.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No variants configured.</p>
-                  ) : (
-                    product.variants.map((variant) => (
-                      <VariantEditorRow
-                        key={variant.id}
-                        variant={variant}
-                        onSaved={() => router.refresh()}
-                      />
-                    ))
-                  )}
-                </div>
-              </article>
+                product={product}
+                onSaved={() => router.refresh()}
+              />
             ))}
           </div>
         )}
