@@ -9,6 +9,8 @@ import type { StaffUser } from "@/server/staffAuth"
 const navLinks = [
   { href: "/ops", label: "Overview", exact: true, external: false },
   { href: "/ops/orders", label: "Orders & Dispatch", exact: false, external: false },
+  { href: "/ops/products", label: "Products & Stock", exact: false, external: false },
+  { href: "/ops/settings", label: "Zones & Settings", exact: false, external: false },
   { href: "/en", label: "Storefront", exact: false, external: true },
   { href: "/admin", label: "CMS Users", exact: false, external: true },
 ] as const
@@ -23,6 +25,9 @@ export function OpsShell({
   const pathname = usePathname()
   const router = useRouter()
   const [signingOut, setSigningOut] = useState(false)
+  const visibleNavLinks = navLinks.filter(
+    (item) => item.href !== "/admin" || staff.role === "owner",
+  )
 
   async function handleSignOut() {
     if (signingOut) return
@@ -89,7 +94,7 @@ export function OpsShell({
           className="border-t border-border/70 bg-card/60"
         >
           <div className="no-scrollbar mx-auto flex max-w-7xl items-center gap-1.5 overflow-x-auto px-4 py-2 md:px-6">
-            {navLinks.map((item) => {
+            {visibleNavLinks.map((item) => {
               const active = item.exact
                 ? pathname === item.href
                 : !item.external && pathname.startsWith(item.href)

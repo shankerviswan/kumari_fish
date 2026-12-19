@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { formatRupees } from "@/lib/money"
+import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { ProductCard, ProductDetail, StoreCopy, VariantCard } from "@/server/catalogue"
 import { useCart } from "./cart-context"
 import { PinCheck, buildUnservedHelp } from "./pin-check"
@@ -298,9 +299,12 @@ function PurchaseBox({
   const cart = useCart()
   const text = copy.text
   const quantity = variant ? cart.items.find((item) => item.key === `variant-${variant.id}`)?.quantity ?? 0 : 0
-  const notify = variant
-    ? `https://wa.me/${copy.whatsappE164}?text=${encodeURIComponent(`Hi ${copy.brandName}, please notify me when ${productName} (${variant.sizeLabel}) is back in stock.`)}`
-    : `https://wa.me/${copy.whatsappE164}?text=${encodeURIComponent(`Hi ${copy.brandName}, please notify me when ${productName} is back in stock.`)}`
+  const notify = buildWhatsappHref(
+    copy.whatsappE164,
+    variant
+      ? `Hi ${copy.brandName}, please notify me when ${productName} (${variant.sizeLabel}) is back in stock.`
+      : `Hi ${copy.brandName}, please notify me when ${productName} is back in stock.`,
+  )
 
   return (
     <div
@@ -320,7 +324,7 @@ function PurchaseBox({
           {variant ? `${variant.sizeLabel}${soldOut ? ` · ${text["home.outOfStock"]}` : ""}` : text["home.outOfStock"]}
         </div>
       </div>
-      {soldOut ? (
+      {soldOut && notify ? (
         <a
           href={notify}
           target="_blank"

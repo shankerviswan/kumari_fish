@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import {
   AlertTriangleIcon,
@@ -10,6 +10,7 @@ import {
   MessageCircleIcon,
   PackageIcon,
   PhoneIcon,
+  RefreshCwIcon,
   SearchIcon,
   StickyNoteIcon,
   TruckIcon,
@@ -36,8 +37,29 @@ type TransitionAction = {
   to: string
   reason: string
   disposition?: "resaleable" | "damaged" | "hold"
+  requiresDispositionChoice?: boolean
   variant: "primary" | "destructive"
   confirmMessage?: string
+}
+
+const validFilterKeys = new Set<FilterKey>([
+  "All",
+  "AwaitingConfirmation",
+  "PendingPayment",
+  "Confirmed",
+  "Packed",
+  "OutForDelivery",
+  "FailedDelivery",
+  "Delivered",
+  "Cancelled",
+  "NeedsReview",
+])
+
+function normalizeFilter(value?: string): FilterKey {
+  if (value && validFilterKeys.has(value as FilterKey)) {
+    return value as FilterKey
+  }
+  return "All"
 }
 
 const statusLabels: Record<string, string> = {
@@ -153,9 +175,8 @@ function getActionsForOrder(order: OpsOrder): TransitionAction[] {
           label: "Cancel",
           to: "Cancelled",
           reason: "Cancelled by staff",
-          disposition: "resaleable",
+          requiresDispositionChoice: true,
           variant: "destructive",
-          confirmMessage: `Cancel confirmed order #${order.id} and return stock as resaleable?`,
         },
       ]
     case "Packed":
@@ -170,9 +191,8 @@ function getActionsForOrder(order: OpsOrder): TransitionAction[] {
           label: "Cancel",
           to: "Cancelled",
           reason: "Cancelled by staff",
-          disposition: "resaleable",
+          requiresDispositionChoice: true,
           variant: "destructive",
-          confirmMessage: `Cancel packed order #${order.id} and return stock as resaleable?`,
         },
       ]
     case "OutForDelivery":
@@ -203,9 +223,8 @@ function getActionsForOrder(order: OpsOrder): TransitionAction[] {
           label: "Cancel",
           to: "Cancelled",
           reason: "Cancelled after failed delivery",
-          disposition: "resaleable",
+          requiresDispositionChoice: true,
           variant: "destructive",
-          confirmMessage: `Cancel failed-delivery order #${order.id} and return stock as resaleable?`,
         },
       ]
     case "Cancelled":
@@ -231,12 +250,22 @@ function lineDisplayName(nameEn: string, sizeLabel: string | null): string {
   return `${nameEn} (${sizeLabel})`
 }
 
-export function OrdersDispatchView({ orders }: { orders: OpsOrder[] }) {
+export function OrdersDispatchView({
+  orders,
+  initialFilter = "All",
+  initialQuery = "",
+}: {
+  orders: OpsOrder[]
+  initialFilter?: string
+  initialQuery?: string
+}) {
   const router = useRouter()
-  const [filter, setFilter] = useState<FilterKey>("All")
-  const [query, setQuery] = useState("")
+  const [isRefreshing, startRefresh] = useTransition()
+  const [filter, setFilter] = useState<FilterKey>(() => normalizeFilter(initialFilter))
+  const [query, setQuery] = useState(initialQuery)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [busyTarget, setBusyTarget] = useState<string | null>(null)
+  const [cancelPickerOrderId, setCancelPickerOrderId] = useState<number | null>(null)
   const [errorsByOrderId, setErrorsByOrderId] = useState<Record<number, string>>({})
 
   const counts = useMemo(() => {
@@ -272,7 +301,7 @@ export function OrdersDispatchView({ orders }: { orders: OpsOrder[] }) {
       { key: "Packed", label: "Packed" },
       { key: "OutForDelivery", label: "Out for Delivery" },
     ]
-    if (counts.FailedDelivery > 0) {
+    if (counts.FailedDelivery > 0 || filter === "FailedDelivery") {
       base.push({ key: "FailedDelivery", label: "Failed Delivery" })
     }
     base.push(
@@ -281,7 +310,7 @@ export function OrdersDispatchView({ orders }: { orders: OpsOrder[] }) {
       { key: "NeedsReview", label: "Needs Review" },
     )
     return base
-  }, [counts.FailedDelivery])
+  }, [counts.FailedDelivery, filter])
 
   const filteredOrders = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
@@ -303,18 +332,19 @@ export function OrdersDispatchView({ orders }: { orders: OpsOrder[] }) {
       if (queryDigits && order.phone.replace(/\D/g, "").includes(queryDigits)) return true
       if (order.deliveryPin?.toLowerCase().includes(trimmed)) return true
       if (order.deliveryLocality?.toLowerCase().includes(trimmed)) return true
+      if (order.slotName?.toLowerCase().includes(trimmed)) return true
       return false
     })
   }, [orders, filter, query])
 
-  async function handleTransition(order: OpsOrder, action: TransitionAction) {
+  async function submitTransition(
+    order: OpsOrder,
+    action: Pick<TransitionAction, "to" | "reason" | "disposition">,
+  ) {
     if (busyId !== null) return
-    if (action.confirmMessage && !window.confirm(action.confirmMessage)) {
-      return
-    }
 
     setBusyId(order.id)
-    setBusyTarget(action.to)
+    setBusyTarget(action.disposition ? `${action.to}:${action.disposition}` : action.to)
     setErrorsByOrderId((prev) => {
       if (!(order.id in prev)) return prev
       const next = { ...prev }
@@ -346,6 +376,7 @@ export function OrdersDispatchView({ orders }: { orders: OpsOrder[] }) {
         return
       }
 
+      setCancelPickerOrderId((current) => (current === order.id ? null : current))
       router.refresh()
     } catch {
       setErrorsByOrderId((prev) => ({
@@ -356,6 +387,18 @@ export function OrdersDispatchView({ orders }: { orders: OpsOrder[] }) {
       setBusyId(null)
       setBusyTarget(null)
     }
+  }
+
+  async function handleTransition(order: OpsOrder, action: TransitionAction) {
+    if (busyId !== null) return
+    if (action.requiresDispositionChoice) {
+      setCancelPickerOrderId((current) => (current === order.id ? null : order.id))
+      return
+    }
+    if (action.confirmMessage && !window.confirm(action.confirmMessage)) {
+      return
+    }
+    await submitTransition(order, action)
   }
 
   return (
@@ -370,29 +413,44 @@ export function OrdersDispatchView({ orders }: { orders: OpsOrder[] }) {
           </h1>
         </div>
 
-        <div className="relative w-full sm:max-w-sm">
-          <SearchIcon
-            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search #ID, name, phone, PIN, locality..."
-            aria-label="Search orders"
-            className="min-h-11 w-full rounded-full border border-border bg-card pr-9 pl-10 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              aria-label="Clear search"
-              className="absolute top-1/2 right-2.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-ink"
-            >
-              <XIcon className="size-3.5" aria-hidden="true" />
-            </button>
-          ) : null}
+        <div className="flex w-full items-center gap-2 sm:max-w-md">
+          <div className="relative flex-1">
+            <SearchIcon
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search #ID, name, phone, PIN, locality, slot..."
+              aria-label="Search orders"
+              className="min-h-11 w-full rounded-full border border-border bg-card pr-9 pl-10 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-ink"
+              >
+                <XIcon className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => startRefresh(() => router.refresh())}
+            disabled={isRefreshing}
+            aria-label="Refresh orders"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
+          >
+            <RefreshCwIcon
+              className={isRefreshing ? "size-3.5 animate-spin" : "size-3.5"}
+              aria-hidden="true"
+            />
+            <span>Refresh</span>
+          </button>
         </div>
       </div>
 
@@ -481,10 +539,26 @@ export function OrdersDispatchView({ orders }: { orders: OpsOrder[] }) {
                     >
                       {order.paymentStatus}
                     </span>
+                    {order.paymentMode === "online" && order.gatewayOrderId ? (
+                      <span
+                        title="Payment gateway order ID"
+                        className="rounded-full border border-border bg-background px-2.5 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground"
+                      >
+                        {order.gatewayOrderId}
+                      </span>
+                    ) : null}
                     {order.slotName ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-semibold text-ink">
                         <ClockIcon className="size-3 text-muted-foreground" aria-hidden="true" />
                         <span>{order.slotName}</span>
+                      </span>
+                    ) : null}
+                    {(order.status === "PendingPayment" ||
+                      order.status === "AwaitingConfirmation") &&
+                    order.holdUntil ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-turmeric/40 bg-secondary px-2.5 py-0.5 text-xs font-semibold text-ink">
+                        <ClockIcon className="size-3 text-ink/70" aria-hidden="true" />
+                        <span>Hold until {formatOrderTime(order.holdUntil)}</span>
                       </span>
                     ) : null}
                   </div>
@@ -606,6 +680,14 @@ export function OrdersDispatchView({ orders }: { orders: OpsOrder[] }) {
                           {formatRupees(order.subtotalPaise)}
                         </span>
                       </div>
+                      {order.discountPaise > 0 ? (
+                        <div className="flex items-center justify-between text-ink">
+                          <span>Discount</span>
+                          <span className="font-semibold tabular-nums">
+                            &minus;{formatRupees(order.discountPaise)}
+                          </span>
+                        </div>
+                      ) : null}
                       <div className="flex items-center justify-between text-muted-foreground">
                         <span>Delivery</span>
                         <span className="font-semibold tabular-nums">
@@ -635,35 +717,101 @@ export function OrdersDispatchView({ orders }: { orders: OpsOrder[] }) {
 
                 {/* Action bar */}
                 {actions.length > 0 ? (
-                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
-                    {actions.map((action) => {
-                      const isThisBusy = isBusy && busyTarget === action.to
-                      const isPrimary = action.variant === "primary"
+                  <div className="mt-4 space-y-3 border-t border-border pt-3.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {actions.map((action) => {
+                        const targetKey = action.disposition
+                          ? `${action.to}:${action.disposition}`
+                          : action.to
+                        const isThisBusy = isBusy && busyTarget === targetKey
+                        const isPrimary = action.variant === "primary"
+                        const isPickerOpen =
+                          action.requiresDispositionChoice && cancelPickerOrderId === order.id
+                        return (
+                          <button
+                            key={`${action.to}-${action.label}`}
+                            type="button"
+                            disabled={isBusy}
+                            aria-expanded={action.requiresDispositionChoice ? isPickerOpen : undefined}
+                            onClick={() => handleTransition(order, action)}
+                            className={
+                              isPrimary
+                                ? "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+                                : "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-4 text-xs font-bold text-destructive transition-colors hover:border-destructive hover:bg-destructive/15 disabled:opacity-50"
+                            }
+                          >
+                            {action.to === "Confirmed" || action.to === "Delivered" ? (
+                              <CheckIcon className="size-3.5" aria-hidden="true" />
+                            ) : action.to === "Packed" ? (
+                              <PackageIcon className="size-3.5" aria-hidden="true" />
+                            ) : action.to === "OutForDelivery" ? (
+                              <TruckIcon className="size-3.5" aria-hidden="true" />
+                            ) : (
+                              <XCircleIcon className="size-3.5" aria-hidden="true" />
+                            )}
+                            <span>{isThisBusy ? "Updating..." : action.label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {cancelPickerOrderId === order.id ? (() => {
+                      const cancelAction = actions.find((a) => a.requiresDispositionChoice)
+                      if (!cancelAction) return null
                       return (
-                        <button
-                          key={`${action.to}-${action.label}`}
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleTransition(order, action)}
-                          className={
-                            isPrimary
-                              ? "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
-                              : "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-4 text-xs font-bold text-destructive transition-colors hover:border-destructive hover:bg-destructive/15 disabled:opacity-50"
-                          }
+                        <div
+                          role="region"
+                          aria-label={`Cancel disposition for order #${order.id}`}
+                          className="flex flex-col gap-2.5 rounded-xl border border-destructive/40 bg-destructive/5 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
                         >
-                          {action.to === "Confirmed" || action.to === "Delivered" ? (
-                            <CheckIcon className="size-3.5" aria-hidden="true" />
-                          ) : action.to === "Packed" ? (
-                            <PackageIcon className="size-3.5" aria-hidden="true" />
-                          ) : action.to === "OutForDelivery" ? (
-                            <TruckIcon className="size-3.5" aria-hidden="true" />
-                          ) : (
-                            <XCircleIcon className="size-3.5" aria-hidden="true" />
-                          )}
-                          <span>{isThisBusy ? "Updating..." : action.label}</span>
-                        </button>
+                          <p className="text-xs font-bold text-ink">
+                            Cancel order #{order.id} — choose stock disposition:
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                submitTransition(order, {
+                                  to: cancelAction.to,
+                                  reason: cancelAction.reason,
+                                  disposition: "resaleable",
+                                })
+                              }
+                              className="inline-flex min-h-10 items-center justify-center rounded-full bg-ink px-3.5 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+                            >
+                              {isBusy && busyTarget === "Cancelled:resaleable"
+                                ? "Updating..."
+                                : "Return to stock"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                submitTransition(order, {
+                                  to: cancelAction.to,
+                                  reason: cancelAction.reason,
+                                  disposition: "damaged",
+                                })
+                              }
+                              className="inline-flex min-h-10 items-center justify-center rounded-full border border-destructive bg-destructive px-3.5 text-xs font-bold text-card transition-opacity hover:opacity-90 disabled:opacity-50"
+                            >
+                              {isBusy && busyTarget === "Cancelled:damaged"
+                                ? "Updating..."
+                                : "Write off as damaged"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setCancelPickerOrderId(null)}
+                              className="inline-flex min-h-10 items-center justify-center rounded-full border border-border bg-card px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
+                            >
+                              Dismiss
+                            </button>
+                          </div>
+                        </div>
                       )
-                    })}
+                    })() : null}
                   </div>
                 ) : null}
               </article>

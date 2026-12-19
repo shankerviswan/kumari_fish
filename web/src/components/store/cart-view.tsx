@@ -181,7 +181,11 @@ function CartLine({
           <p className="mt-0.5 text-[11px] text-muted-foreground">{item.sizeLabel}</p>
           <div className="mt-1 flex items-center gap-3">
             <span className="text-sm font-bold text-ink tabular-nums">{formatRupees(item.pricePaise * item.quantity)}</span>
-            <button type="button" className="text-[11px] font-bold text-muted-foreground underline" onClick={() => onQuantity(0)}>
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center px-1 text-[11px] font-bold text-muted-foreground underline"
+              onClick={() => onQuantity(0)}
+            >
               Remove
             </button>
           </div>

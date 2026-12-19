@@ -7,17 +7,32 @@ import { readStaffUser } from "@/server/staffAuth"
 
 export const dynamic = "force-dynamic"
 
-export default async function OpsOrdersPage() {
+function firstParam(value?: string | string[]): string {
+  if (Array.isArray(value)) return value[0] ?? ""
+  return value ?? ""
+}
+
+export default async function OpsOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string | string[]; q?: string | string[] }>
+}) {
   const staff = await readStaffUser(await headers())
   if (!staff) {
     redirect("/ops/login")
   }
 
-  const orders = await listOpsOrders()
+  const [orders, resolvedSearch] = await Promise.all([listOpsOrders(), searchParams])
+  const initialFilter = firstParam(resolvedSearch.filter)
+  const initialQuery = firstParam(resolvedSearch.q)
 
   return (
     <OpsShell staff={staff}>
-      <OrdersDispatchView orders={orders} />
+      <OrdersDispatchView
+        orders={orders}
+        initialFilter={initialFilter}
+        initialQuery={initialQuery}
+      />
     </OpsShell>
   )
 }

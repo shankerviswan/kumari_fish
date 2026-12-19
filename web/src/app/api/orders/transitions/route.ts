@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { withTx } from "../../../../server/db";
 import { DomainError } from "../../../../server/errors";
@@ -21,7 +22,13 @@ export async function POST(request: Request) {
     reason?: string;
     disposition?: "resaleable" | "damaged" | "hold";
   };
-  if (!body.orderId || !body.to) {
+  if (
+    typeof body.orderId !== "number" ||
+    !Number.isInteger(body.orderId) ||
+    body.orderId <= 0 ||
+    typeof body.to !== "string" ||
+    !body.to.trim()
+  ) {
     return NextResponse.json({ error: "orderId and to are required." }, { status: 400 });
   }
   try {
@@ -34,6 +41,8 @@ export async function POST(request: Request) {
         disposition: body.disposition,
       }),
     );
+    revalidatePath("/[locale]", "layout");
+    revalidatePath("/ops", "layout");
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof DomainError) {

@@ -10,6 +10,7 @@ import { type CartItem, useCart } from "./cart-context"
 import { readSavedDeliveryArea } from "./pin-check"
 
 type Slot = { id: number; name: string }
+type ServedLocality = { locality: string; chargePaise: number; freeAbovePaise: number }
 type PaymentMode = "ONLINE" | "COD"
 type CheckoutLine =
   | { kind: "variant"; variantId: number; quantity: number }
@@ -46,22 +47,25 @@ function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
   return new Promise((resolve, reject) => {
     const src = "https://checkout.razorpay.com/v1/checkout.js"
     const existing = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`)
+    const script = existing ?? document.createElement("script")
     const onLoad = () => {
       if (window.Razorpay) resolve(window.Razorpay)
-      else reject(new Error("Razorpay Checkout failed to initialize."))
+      else {
+        script.remove()
+        reject(new Error("Razorpay Checkout failed to initialize."))
+      }
     }
-    const onError = () => reject(new Error("Could not load Razorpay Checkout."))
-    if (existing) {
-      existing.addEventListener("load", onLoad, { once: true })
-      existing.addEventListener("error", onError, { once: true })
-      return
+    const onError = () => {
+      script.remove()
+      reject(new Error("Could not load Razorpay Checkout."))
     }
-    const script = document.createElement("script")
-    script.src = src
-    script.async = true
     script.addEventListener("load", onLoad, { once: true })
     script.addEventListener("error", onError, { once: true })
-    document.body.appendChild(script)
+    if (!existing) {
+      script.src = src
+      script.async = true
+      document.body.appendChild(script)
+    }
   })
 }
 
@@ -85,7 +89,9 @@ export function CheckoutView({
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [pin, setPin] = useState("")
-  const [localities, setLocalities] = useState<string[]>([])
+  const [localities, setLocalities] = useState<ServedLocality[]>([])
+  const [loadingLocalities, setLoadingLocalities] = useState(false)
+  const [localityStatus, setLocalityStatus] = useState("")
   const [locality, setLocality] = useState("")
   const [streetAddress, setStreetAddress] = useState("")
   const [landmark, setLandmark] = useState("")
@@ -93,30 +99,52 @@ export function CheckoutView({
   const [slotId, setSlotId] = useState(String(slots[0]?.id ?? ""))
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("COD")
   const [message, setMessage] = useState("")
+  const [pendingPaymentUrl, setPendingPaymentUrl] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const pinEditedRef = useRef(false)
+  const localityRequestIdRef = useRef(0)
+  const lastCheckedPinRef = useRef("")
+  const errorRef = useRef<HTMLParagraphElement | null>(null)
 
   useEffect(() => {
     setPackingNote(window.sessionStorage.getItem(packingNoteKey) ?? "")
   }, [])
 
   useEffect(() => {
+    if (message) {
+      errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+    }
+  }, [message])
+
+  useEffect(() => {
     const saved = readSavedDeliveryArea()
     if (!saved) return
     let active = true
     setPin(saved.pin)
+    const requestId = ++localityRequestIdRef.current
+    const savedDigits = saved.pin.replace(/\D/g, "")
+    lastCheckedPinRef.current = savedDigits
+    setLoadingLocalities(true)
     void (async () => {
       try {
         const response = await fetch(`/api/delivery/check?pin=${encodeURIComponent(saved.pin)}`)
-        const body = (await response.json()) as { localities?: { locality: string }[] }
-        if (!active || pinEditedRef.current) return
-        const served = (body.localities ?? []).map((row) => row.locality)
+        if (!response.ok) throw new Error("Could not check delivery PIN.")
+        const body = (await response.json()) as { localities?: ServedLocality[] }
+        if (!active || pinEditedRef.current || requestId !== localityRequestIdRef.current) return
+        const served = body.localities ?? []
         setLocalities(served)
-        if (served.includes(saved.locality)) {
+        if (served.length === 0 && savedDigits.length === 6) {
+          setLocalityStatus("We don't deliver to this PIN yet.")
+        }
+        if (served.some((row) => row.locality === saved.locality)) {
           setLocality(saved.locality)
         }
       } catch {
         // Ignore prefill network errors; the customer can still enter and check their PIN.
+      } finally {
+        if (active && requestId === localityRequestIdRef.current) {
+          setLoadingLocalities(false)
+        }
       }
     })()
     return () => {
@@ -133,7 +161,10 @@ export function CheckoutView({
   }
 
   const subtotal = cartSubtotalPaise(cart.items)
-  const delivery = deliveryAmountPaise(subtotal, freeAbovePaise, deliveryChargePaise)
+  const selectedLocality = localities.find((row) => row.locality === locality) ?? null
+  const effectiveFreeAbovePaise = selectedLocality ? selectedLocality.freeAbovePaise : freeAbovePaise
+  const effectiveDeliveryChargePaise = selectedLocality ? selectedLocality.chargePaise : deliveryChargePaise
+  const delivery = deliveryAmountPaise(subtotal, effectiveFreeAbovePaise, effectiveDeliveryChargePaise)
   const estimate = subtotal + (delivery ?? 0)
   const selectedSlot = slots.find((slot) => String(slot.id) === slotId)
   const cannotPlace = pending || slots.length === 0 || locality === "" || !streetAddress.trim()
@@ -145,16 +176,38 @@ export function CheckoutView({
   const barDetail = selectedSlot ? `${selectedSlot.name} · ${deliveryDetail}` : deliveryDetail
 
   async function loadLocalities(nextPin: string) {
+    const digits = nextPin.replace(/\D/g, "")
+    const requestId = ++localityRequestIdRef.current
+    lastCheckedPinRef.current = digits
     setLocality("")
-    const response = await fetch(`/api/delivery/check?pin=${encodeURIComponent(nextPin)}`)
-    const body = (await response.json()) as { localities?: { locality: string }[] }
-    setLocalities((body.localities ?? []).map((row) => row.locality))
+    setLocalityStatus("")
+    setLoadingLocalities(true)
+    try {
+      const response = await fetch(`/api/delivery/check?pin=${encodeURIComponent(digits)}`)
+      if (!response.ok) throw new Error("Could not check delivery PIN.")
+      const body = (await response.json()) as { localities?: ServedLocality[] }
+      if (requestId !== localityRequestIdRef.current) return
+      const served = body.localities ?? []
+      setLocalities(served)
+      if (served.length === 0) {
+        setLocalityStatus("We don't deliver to this PIN yet.")
+      }
+    } catch {
+      if (requestId !== localityRequestIdRef.current) return
+      setLocalities([])
+      setLocalityStatus("Could not check localities for this PIN. Please try again.")
+    } finally {
+      if (requestId === localityRequestIdRef.current) {
+        setLoadingLocalities(false)
+      }
+    }
   }
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
     if (cannotPlace) return
     setMessage("")
+    setPendingPaymentUrl(null)
     const lines = cart.items.flatMap<CheckoutLine>((item) => {
       if (item.key.startsWith("variant-")) {
         return [{ kind: "variant", variantId: Number(item.key.slice("variant-".length)), quantity: item.quantity }]
@@ -199,21 +252,40 @@ export function CheckoutView({
         router.push(orderUrl)
       }
       if (effectivePaymentMode === "ONLINE" && body.razorpay) {
+        const razorpayPayload = body.razorpay
         try {
           const Razorpay = await loadRazorpayCheckout()
-          // Browser return never confirms payment; the signed webhook confirms it on the server.
-          new Razorpay({
-            key: body.razorpay.keyId,
-            amount: body.razorpay.amountPaise,
-            currency: "INR",
-            name: copy.brandName,
-            order_id: body.razorpay.orderId,
-            prefill: { name, contact: phone },
-            handler: finishToOrder,
-            modal: { ondismiss: finishToOrder },
-          }).open()
+          await new Promise<void>((resolve) => {
+            let settled = false
+            const settle = () => {
+              if (settled) return
+              settled = true
+              resolve()
+            }
+            // Browser return never confirms payment; the signed webhook confirms it on the server.
+            new Razorpay({
+              key: razorpayPayload.keyId,
+              amount: razorpayPayload.amountPaise,
+              currency: "INR",
+              name: copy.brandName,
+              order_id: razorpayPayload.orderId,
+              prefill: { name, contact: phone },
+              handler: () => {
+                finishToOrder()
+                settle()
+              },
+              modal: {
+                ondismiss: () => {
+                  setPendingPaymentUrl(orderUrl)
+                  setMessage("Payment was not completed. Your order is awaiting payment.")
+                  settle()
+                },
+              },
+            }).open()
+          })
         } catch {
-          finishToOrder()
+          setPendingPaymentUrl(orderUrl)
+          setMessage("Could not open Razorpay Checkout. Your order is awaiting payment.")
         }
         return
       }
@@ -261,6 +333,8 @@ export function CheckoutView({
               pin={pin}
               locality={locality}
               localities={localities}
+              loadingLocalities={loadingLocalities}
+              localityStatus={localityStatus}
               streetAddress={streetAddress}
               landmark={landmark}
               onPin={(value) => {
@@ -268,9 +342,21 @@ export function CheckoutView({
                 setPin(value)
                 setLocalities([])
                 setLocality("")
+                setLocalityStatus("")
+                const digits = value.replace(/\D/g, "")
+                if (digits.length === 6) {
+                  void loadLocalities(digits)
+                } else {
+                  localityRequestIdRef.current += 1
+                  lastCheckedPinRef.current = ""
+                  setLoadingLocalities(false)
+                }
               }}
               onPinBlur={() => {
-                if (pin.trim()) void loadLocalities(pin.trim())
+                const digits = pin.replace(/\D/g, "")
+                if (digits.length === 6 && digits !== lastCheckedPinRef.current && !loadingLocalities) {
+                  void loadLocalities(digits)
+                }
               }}
               onLocality={setLocality}
               onStreetAddress={setStreetAddress}
@@ -282,14 +368,26 @@ export function CheckoutView({
               paymentMode={paymentMode}
               onPaymentMode={setPaymentMode}
             />
-            {message ? <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{message}</p> : null}
+            {message ? (
+              <p ref={errorRef} role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {message}
+                {pendingPaymentUrl ? (
+                  <>
+                    {" "}
+                    <Link href={pendingPaymentUrl} className="font-bold underline">
+                      View order status
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
           </div>
 
           <aside aria-label="Bill estimate" className="flex flex-col gap-4 rounded-2xl border-2 border-border bg-card p-4 lg:sticky lg:top-20 lg:p-5">
             <BillEstimate
               subtotal={subtotal}
-              freeAbovePaise={freeAbovePaise}
-              deliveryChargePaise={deliveryChargePaise}
+              freeAbovePaise={effectiveFreeAbovePaise}
+              deliveryChargePaise={effectiveDeliveryChargePaise}
               delivery={delivery}
               estimate={estimate}
               slotName={selectedSlot?.name}
@@ -400,6 +498,8 @@ function DeliverToFields({
   pin,
   locality,
   localities,
+  loadingLocalities,
+  localityStatus,
   streetAddress,
   landmark,
   onPin,
@@ -412,7 +512,9 @@ function DeliverToFields({
   localityLabel: string
   pin: string
   locality: string
-  localities: string[]
+  localities: ServedLocality[]
+  loadingLocalities: boolean
+  localityStatus: string
   streetAddress: string
   landmark: string
   onPin: (value: string) => void
@@ -444,15 +546,25 @@ function DeliverToFields({
           <select
             id="checkout-locality"
             required
+            disabled={loadingLocalities}
             value={locality}
             onChange={(event) => onLocality(event.target.value)}
-            className="min-h-11 rounded-xl border border-border bg-background px-3 text-sm font-medium text-ink"
+            className="min-h-11 rounded-xl border border-border bg-background px-3 text-sm font-medium text-ink disabled:opacity-60"
           >
-            <option value="">{localityLabel}</option>
-            {localities.map((row) => <option key={row} value={row}>{row}</option>)}
+            <option value="">{loadingLocalities ? "Checking localities…" : localityLabel}</option>
+            {localities.map((row) => <option key={row.locality} value={row.locality}>{row.locality}</option>)}
           </select>
         </label>
       </div>
+      {loadingLocalities ? (
+        <p role="status" className="text-xs font-medium text-muted-foreground">
+          Checking served localities for this PIN…
+        </p>
+      ) : localityStatus ? (
+        <p role="status" className="rounded-xl bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+          {localityStatus}
+        </p>
+      ) : null}
       <div className="grid grid-cols-1 gap-3">
         <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-street">
           Street address

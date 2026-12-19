@@ -487,7 +487,7 @@ function ProductCard({
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-3 sm:px-4 sm:pb-4">
+      <div className="flex flex-col items-stretch gap-2 px-3 pt-1 pb-3 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:pb-4">
         {variant && !soldOut ? (
           <span>
             <span className="block text-base font-bold text-ink tabular-nums sm:text-lg">
@@ -507,7 +507,7 @@ function ProductCard({
         {variant && !soldOut && quantity === 0 ? (
           <button
             type="button"
-            className="min-h-11 rounded-full bg-ink px-3.5 text-xs font-bold text-card sm:px-5"
+            className="min-h-11 w-full rounded-full bg-ink px-3.5 text-xs font-bold text-card sm:w-auto sm:px-5"
             onClick={() =>
               cart.add(
                 {
@@ -565,19 +565,19 @@ function QuantityStepper({
   onChange: (quantity: number) => void
 }) {
   return (
-    <div className="flex items-center overflow-hidden rounded-full border-2 border-ink bg-secondary">
+    <div className="flex w-full items-center justify-between overflow-hidden rounded-full border-2 border-ink bg-secondary sm:w-auto">
       <button
         type="button"
-        className="min-h-11 min-w-9 font-bold text-ink sm:min-w-11"
+        className="min-h-11 min-w-11 font-bold text-ink"
         aria-label={decreaseLabel}
         onClick={() => onChange(quantity - 1)}
       >
         −
       </button>
-      <span className="min-w-5 text-center text-xs font-bold tabular-nums sm:min-w-6">{quantity}</span>
+      <span className="min-w-6 text-center text-xs font-bold tabular-nums">{quantity}</span>
       <button
         type="button"
-        className="min-h-11 min-w-9 font-bold text-ink sm:min-w-11"
+        className="min-h-11 min-w-11 font-bold text-ink"
         aria-label={increaseLabel}
         onClick={() => onChange(quantity + 1)}
       >

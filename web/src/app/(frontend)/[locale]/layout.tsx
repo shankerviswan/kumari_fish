@@ -4,6 +4,8 @@ import { StoreShell } from "@/components/store/store-shell"
 import { loadStore, type Locale } from "@/server/catalogue"
 import { getPool } from "@/server/db"
 
+export const dynamic = "force-dynamic"
+
 export default async function LocaleLayout({
   children,
   params,

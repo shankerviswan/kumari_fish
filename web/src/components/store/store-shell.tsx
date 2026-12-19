@@ -179,7 +179,7 @@ export function StoreShell({
                 type="button"
                 aria-label="Close"
                 onClick={() => setPinOpen(false)}
-                className="flex size-8 items-center justify-center rounded-full border border-border bg-card text-ink hover:border-ink"
+                className="flex size-11 items-center justify-center rounded-full border border-border bg-card text-ink hover:border-ink"
               >
                 <XIcon className="size-4" aria-hidden="true" />
               </button>
@@ -244,7 +244,7 @@ export function StoreShell({
               <p className="truncate text-[11px] text-turmeric">
                 {freeAbovePaise > 0 && subtotal < freeAbovePaise
                   ? `Add ${formatRupees(freeAbovePaise - subtotal)} for free delivery`
-                  : subtotal > 0 && subtotal >= freeAbovePaise
+                  : freeAbovePaise > 0 && subtotal >= freeAbovePaise
                     ? "Free delivery unlocked!"
                     : `${cart.count} ${copy.text["nav.items"]}`}
               </p>

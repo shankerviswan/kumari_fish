@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { formatRupees } from "@/lib/money"
+import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { StoreCopy } from "@/server/catalogue"
 import type { OrderStatusPayload } from "@/server/orderLink"
 
@@ -153,9 +154,7 @@ export function OrderStatusView({
 
   const timeline = timelineForStatus(order.status)
   const name = firstName(order.customerName)
-  const whatsapp = copy.whatsappE164
-    ? `https://wa.me/${copy.whatsappE164.replace(/\D/g, "")}`
-    : null
+  const whatsapp = buildWhatsappHref(copy.whatsappE164)
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 lg:max-w-7xl lg:gap-6 lg:px-8 lg:py-8">
@@ -202,6 +201,7 @@ function OrderStatusHero({
   whatsapp: string | null
   locale: string
 }) {
+  const router = useRouter()
   const stopped = timeline.kind === "stopped"
   const pending = order.status === "PendingPayment"
   const postDispatch =
@@ -243,6 +243,15 @@ function OrderStatusHero({
           <span className="mb-2 inline-block rounded-full bg-turmeric px-3 py-0.5 text-xs font-bold text-ink tabular-nums">Order #{order.orderId}</span>
           <h1 className="font-heading text-2xl font-bold text-ink lg:text-3xl">{title}</h1>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{detail}</p>
+          {pending ? (
+            <button
+              type="button"
+              onClick={() => router.refresh()}
+              className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full border-2 border-ink bg-turmeric px-4 text-xs font-bold text-ink hover:bg-turmeric/90"
+            >
+              Check payment status
+            </button>
+          ) : null}
         </div>
       </div>
       <OrderActions locale={locale} whatsapp={whatsapp} className="hidden lg:flex" />
@@ -372,7 +381,12 @@ function OrderActions({ locale, whatsapp, className }: { locale: string; whatsap
         Continue shopping
       </Link>
       {whatsapp ? (
-        <a href={whatsapp} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full border-2 border-ink bg-card px-5 text-xs font-bold text-ink sm:text-sm">
+        <a
+          href={whatsapp}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full border-2 border-ink bg-card px-5 text-xs font-bold text-ink sm:text-sm"
+        >
           Help on WhatsApp
         </a>
       ) : null}

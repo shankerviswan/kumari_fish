@@ -24,10 +24,13 @@ export type OpsOrder = {
   landmark: string | null;
   packingNote: string | null;
   subtotalPaise: number;
+  discountPaise: number;
   deliveryChargePaise: number;
   totalPaise: number;
   needsReview: boolean;
   reviewReason: string | null;
+  gatewayOrderId: string | null;
+  holdUntil: string | null;
   createdAt: string;
   slotName: string | null;
   lines: OpsOrderLine[];
@@ -63,6 +66,7 @@ export type OpsOverview = {
   confirmed: number;
   packed: number;
   outForDelivery: number;
+  failedDelivery: number;
   deliveredToday: number;
   needsReview: number;
   ordersToday: number;
@@ -85,6 +89,7 @@ export async function readOpsOverview(): Promise<OpsOverview> {
       confirmed: number;
       packed: number;
       out_for_delivery: number;
+      failed_delivery: number;
       delivered_today: number;
       needs_review: number;
       orders_today: number;
@@ -96,18 +101,19 @@ export async function readOpsOverview(): Promise<OpsOverview> {
         COUNT(*) FILTER (WHERE status = 'Confirmed') AS confirmed,
         COUNT(*) FILTER (WHERE status = 'Packed') AS packed,
         COUNT(*) FILTER (WHERE status = 'OutForDelivery') AS out_for_delivery,
+        COUNT(*) FILTER (WHERE status = 'FailedDelivery') AS failed_delivery,
         COUNT(*) FILTER (
           WHERE status = 'Delivered'
             AND (created_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date
         ) AS delivered_today,
         COUNT(*) FILTER (WHERE needs_review = true) AS needs_review,
         COUNT(*) FILTER (
-          WHERE status <> 'Cancelled'
+          WHERE status NOT IN ('Cancelled', 'PendingPayment')
             AND (created_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date
         ) AS orders_today,
         COALESCE(
           SUM(total_paise) FILTER (
-            WHERE status <> 'Cancelled'
+            WHERE status NOT IN ('Cancelled', 'PendingPayment')
               AND (created_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date
           ),
           0
@@ -177,6 +183,7 @@ export async function readOpsOverview(): Promise<OpsOverview> {
     confirmed: counts?.confirmed ?? 0,
     packed: counts?.packed ?? 0,
     outForDelivery: counts?.out_for_delivery ?? 0,
+    failedDelivery: counts?.failed_delivery ?? 0,
     deliveredToday: counts?.delivered_today ?? 0,
     needsReview: counts?.needs_review ?? 0,
     ordersToday: counts?.orders_today ?? 0,
@@ -209,6 +216,8 @@ export async function readOpsOverview(): Promise<OpsOverview> {
 export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
   const pool = getPool();
 
+  // Always include active and flagged orders alongside the latest completed orders
+  // so high-volume history never silently truncates actionable dispatch work.
   const ordersResult = await pool.query<{
     id: number;
     status: string;
@@ -222,14 +231,32 @@ export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
     landmark: string | null;
     packing_note: string | null;
     subtotal_paise: number;
+    discount_paise: number;
     delivery_charge_paise: number;
     total_paise: number;
     needs_review: boolean;
     review_reason: string | null;
+    gateway_order_id: string | null;
+    hold_until: Date | string | null;
     created_at: Date | string;
     slot_name: string | null;
   }>(
-    `SELECT
+    `WITH selected_orders AS (
+      SELECT o.*
+      FROM orders o
+      WHERE o.status NOT IN ('Delivered', 'Cancelled')
+         OR o.needs_review = true
+      UNION ALL
+      (
+        SELECT o.*
+        FROM orders o
+        WHERE o.status IN ('Delivered', 'Cancelled')
+          AND o.needs_review IS NOT TRUE
+        ORDER BY o.created_at DESC, o.id DESC
+        LIMIT $1
+      )
+    )
+    SELECT
       o.id,
       o.status,
       o.channel AS payment_mode,
@@ -242,16 +269,18 @@ export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
       o.landmark,
       o.packing_note,
       o.items_paise AS subtotal_paise,
+      o.discount_paise,
       o.delivery_paise AS delivery_charge_paise,
       o.total_paise,
       o.needs_review,
       o.review_reason,
+      o.gateway_order_id,
+      o.hold_until,
       o.created_at,
       s.name AS slot_name
-    FROM orders o
+    FROM selected_orders o
     LEFT JOIN slots s ON s.id = o.slot_id
-    ORDER BY o.created_at DESC, o.id DESC
-    LIMIT $1`,
+    ORDER BY o.created_at DESC, o.id DESC`,
     [limit],
   );
 
@@ -316,10 +345,13 @@ export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
     landmark: row.landmark,
     packingNote: row.packing_note,
     subtotalPaise: row.subtotal_paise,
+    discountPaise: row.discount_paise,
     deliveryChargePaise: row.delivery_charge_paise,
     totalPaise: row.total_paise,
     needsReview: row.needs_review,
     reviewReason: row.review_reason,
+    gatewayOrderId: row.gateway_order_id,
+    holdUntil: row.hold_until ? toIsoString(row.hold_until) : null,
     createdAt: toIsoString(row.created_at),
     slotName: row.slot_name,
     lines: linesByOrderId.get(row.id) ?? [],

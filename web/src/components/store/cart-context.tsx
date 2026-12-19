@@ -68,7 +68,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setItems((current) => {
         const existing = current.find((row) => row.key === item.key);
         if (!existing) return [...current, { ...item, quantity }];
-        return current.map((row) => row.key === item.key ? { ...row, quantity: row.quantity + quantity } : row);
+        return current.map((row) => row.key === item.key ? { ...row, ...item, quantity: row.quantity + quantity } : row);
       });
     },
     setQuantity: (key, quantity) => {

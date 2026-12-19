@@ -101,7 +101,7 @@ export default async function OpsOverviewPage() {
               </div>
             </div>
             <Link
-              href="/ops/orders"
+              href="/ops/orders?filter=NeedsReview"
               className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-bold text-card hover:bg-ink/90"
             >
               <span>Review Orders</span>
@@ -150,6 +150,14 @@ export default async function OpsOverviewPage() {
             <p className="mt-1 text-xs text-muted-foreground">
               {overview.deliveredToday} delivered today
             </p>
+            {overview.failedDelivery > 0 ? (
+              <Link
+                href="/ops/orders?filter=FailedDelivery"
+                className="mt-1 inline-block text-xs font-bold text-destructive hover:underline"
+              >
+                {overview.failedDelivery} failed delivery &rarr;
+              </Link>
+            ) : null}
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-4">
@@ -238,7 +246,7 @@ export default async function OpsOverviewPage() {
                         {formatRupees(order.totalPaise)}
                       </span>
                       <Link
-                        href="/ops/orders"
+                        href={`/ops/orders?q=${order.id}`}
                         className="text-xs font-bold text-primary hover:underline"
                       >
                         Manage &rarr;
@@ -251,9 +259,18 @@ export default async function OpsOverviewPage() {
           </section>
 
           <section className="rounded-2xl border border-border bg-card p-5">
-            <div className="border-b border-border pb-3">
-              <h2 className="font-heading text-lg font-bold text-ink">Low Stock Alerts</h2>
-              <p className="text-xs text-muted-foreground">Packs with 5 or fewer sellable units</p>
+            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <div>
+                <h2 className="font-heading text-lg font-bold text-ink">Low Stock Alerts</h2>
+                <p className="text-xs text-muted-foreground">Packs with 5 or fewer sellable units</p>
+              </div>
+              <Link
+                href="/ops/products"
+                className="inline-flex min-h-9 shrink-0 items-center gap-1 text-xs font-bold text-ink underline"
+              >
+                <span>Manage</span>
+                <ArrowRightIcon className="size-3.5" aria-hidden="true" />
+              </Link>
             </div>
 
             {overview.lowStock.length === 0 ? (

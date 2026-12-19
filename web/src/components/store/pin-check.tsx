@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { StoreCopy } from "@/server/catalogue"
 
 type ServedLocality = { locality: string }
@@ -20,7 +21,6 @@ export type UnservedHelp = {
 export function buildUnservedHelp(copy: StoreCopy): UnservedHelp {
   const rawTitle = copy.text["home.outOfZoneTitle"]?.trim()
   const rawWhatsapp = copy.text["home.whatsapp"]?.trim()
-  const whatsappE164 = copy.whatsappE164.trim()
   const hours = copy.orderHours.trim()
 
   return {
@@ -28,7 +28,7 @@ export function buildUnservedHelp(copy: StoreCopy): UnservedHelp {
     address: copy.address.trim(),
     hours: hours || undefined,
     directionsLabel: "Get directions",
-    whatsappHref: whatsappE164 ? `https://wa.me/${whatsappE164}` : undefined,
+    whatsappHref: buildWhatsappHref(copy.whatsappE164) ?? undefined,
     whatsappLabel: rawWhatsapp && rawWhatsapp !== "home.whatsapp" ? rawWhatsapp : "Ask on WhatsApp",
   }
 }

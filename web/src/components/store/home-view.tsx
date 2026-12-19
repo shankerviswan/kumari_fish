@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useMemo, useState } from "react"
 import { formatRupees } from "@/lib/money"
+import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { ComboCard, ProductCard, StoreCopy } from "@/server/catalogue"
 import { useCart } from "./cart-context"
 
@@ -57,6 +58,11 @@ export function HomeView({
   const [query, setQuery] = useState("")
   const [budget, setBudget] = useState<(typeof budgetBands)[number]["id"] | null>(null)
   const [sizes, setSizes] = useState<Record<number, number>>({})
+  const comboWhatsappHref = buildWhatsappHref(
+    copy.whatsappE164,
+    "Hi Kumari Fish Market — I would like to build a custom combo.",
+  )
+  const deliveryWhatsappHref = buildWhatsappHref(copy.whatsappE164)
 
   const categories = [
     { id: "all" as const, label: "All" },
@@ -168,7 +174,10 @@ export function HomeView({
                 key={band.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setBudget(active ? null : band.id)}
+                onClick={() => {
+                  if (category === "combos") setCategory("all")
+                  setBudget(active ? null : band.id)
+                }}
                 className={active
                   ? "min-h-11 rounded-xl border-2 border-ink bg-secondary p-5 text-left"
                   : "min-h-11 rounded-xl border-2 border-border bg-card p-5 text-left hover:border-ink"}
@@ -194,14 +203,16 @@ export function HomeView({
             <h3 className="text-xl font-bold text-ink">Build your own combo</h3>
             <p className="mt-1 text-sm text-muted-foreground">Tell us your mix on WhatsApp and we will pack it.</p>
           </div>
-          <a
-            href={`https://wa.me/${copy.whatsappE164}?text=${encodeURIComponent("Hi Kumari Fish Market — I would like to build a custom combo.")}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-ink px-5 text-xs font-bold text-card"
-          >
-            Open Combo Builder →
-          </a>
+          {comboWhatsappHref ? (
+            <a
+              href={comboWhatsappHref}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-ink px-5 text-xs font-bold text-card"
+            >
+              Request Combo on WhatsApp →
+            </a>
+          ) : null}
         </div>
       </section>
 
@@ -248,14 +259,16 @@ export function HomeView({
         <p className="text-sm text-muted-foreground">{text["home.freeAbove"]} {formatRupees(freeAbovePaise)}</p>
         <p className="text-sm text-muted-foreground">{copy.address}</p>
         <p className="text-sm text-muted-foreground">{copy.orderHours}</p>
-        <a
-          href={`https://wa.me/${copy.whatsappE164}`}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex min-h-12 items-center justify-center rounded-xl bg-whatsapp px-4 text-sm font-bold text-ink"
-        >
-          {text["home.whatsapp"]}
-        </a>
+        {deliveryWhatsappHref ? (
+          <a
+            href={deliveryWhatsappHref}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-12 items-center justify-center rounded-xl bg-whatsapp px-4 text-sm font-bold text-ink"
+          >
+            {text["home.whatsapp"]}
+          </a>
+        ) : null}
       </section>
     </main>
   )
