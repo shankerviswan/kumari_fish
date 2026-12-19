@@ -29,6 +29,8 @@ export type OpsOrder = {
   totalPaise: number;
   needsReview: boolean;
   reviewReason: string | null;
+  unrefundedExtraCapturesCount: number;
+  unrefundedExtraCapturesPaise: number;
   gatewayOrderId: string | null;
   holdUntil: string | null;
   createdAt: string;
@@ -246,12 +248,20 @@ export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
       FROM orders o
       WHERE o.status NOT IN ('Delivered', 'Cancelled')
          OR o.needs_review = true
+         OR EXISTS (
+           SELECT 1 FROM extra_captures ec
+           WHERE ec.order_id = o.id AND ec.needs_refund = true
+         )
       UNION ALL
       (
         SELECT o.*
         FROM orders o
         WHERE o.status IN ('Delivered', 'Cancelled')
           AND o.needs_review IS NOT TRUE
+          AND NOT EXISTS (
+            SELECT 1 FROM extra_captures ec
+            WHERE ec.order_id = o.id AND ec.needs_refund = true
+          )
         ORDER BY o.created_at DESC, o.id DESC
         LIMIT $1
       )
@@ -289,31 +299,55 @@ export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
   }
 
   const orderIds = ordersResult.rows.map((row) => row.id);
-  const linesResult = await pool.query<{
-    id: number;
-    order_id: number;
-    name_en: string;
-    name_ta: string | null;
-    size_label: string | null;
-    quantity: number;
-    unit_price_paise: number;
-    discount_paise: number;
-  }>(
-    `SELECT
-      l.id,
-      l.order_id,
-      l.name_en,
-      l.name_ta,
-      COALESCE(l.size_label, v.size_label) AS size_label,
-      l.quantity,
-      l.unit_price_paise,
-      l.discount_paise
-    FROM order_lines l
-    LEFT JOIN variants v ON v.id = l.variant_id
-    WHERE l.order_id = ANY($1::bigint[])
-    ORDER BY l.order_id, l.id`,
-    [orderIds],
-  );
+  const [linesResult, extraCapturesResult] = await Promise.all([
+    pool.query<{
+      id: number;
+      order_id: number;
+      name_en: string;
+      name_ta: string | null;
+      size_label: string | null;
+      quantity: number;
+      unit_price_paise: number;
+      discount_paise: number;
+    }>(
+      `SELECT
+        l.id,
+        l.order_id,
+        l.name_en,
+        l.name_ta,
+        COALESCE(l.size_label, v.size_label) AS size_label,
+        l.quantity,
+        l.unit_price_paise,
+        l.discount_paise
+      FROM order_lines l
+      LEFT JOIN variants v ON v.id = l.variant_id
+      WHERE l.order_id = ANY($1::bigint[])
+      ORDER BY l.order_id, l.id`,
+      [orderIds],
+    ),
+    pool.query<{
+      order_id: number;
+      count: number;
+      total_paise: number;
+    }>(
+      `SELECT
+        order_id,
+        COUNT(*)::int AS count,
+        COALESCE(SUM(amount_paise), 0)::bigint AS total_paise
+      FROM extra_captures
+      WHERE order_id = ANY($1::bigint[]) AND needs_refund = true
+      GROUP BY order_id`,
+      [orderIds],
+    ),
+  ]);
+
+  const extrasByOrderId = new Map<number, { count: number; totalPaise: number }>();
+  for (const row of extraCapturesResult.rows) {
+    extrasByOrderId.set(row.order_id, {
+      count: Number(row.count),
+      totalPaise: Number(row.total_paise),
+    });
+  }
 
   const linesByOrderId = new Map<number, OpsOrderLine[]>();
   for (const line of linesResult.rows) {
@@ -332,28 +366,45 @@ export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
     linesByOrderId.set(line.order_id, existing);
   }
 
-  return ordersResult.rows.map((row) => ({
-    id: row.id,
-    status: row.status,
-    paymentMode: row.payment_mode,
-    paymentStatus: row.payment_status,
-    customerName: row.customer_name,
-    phone: row.phone,
-    deliveryPin: row.delivery_pin,
-    deliveryLocality: row.delivery_locality,
-    streetAddress: row.street_address,
-    landmark: row.landmark,
-    packingNote: row.packing_note,
-    subtotalPaise: row.subtotal_paise,
-    discountPaise: row.discount_paise,
-    deliveryChargePaise: row.delivery_charge_paise,
-    totalPaise: row.total_paise,
-    needsReview: row.needs_review,
-    reviewReason: row.review_reason,
-    gatewayOrderId: row.gateway_order_id,
-    holdUntil: row.hold_until ? toIsoString(row.hold_until) : null,
-    createdAt: toIsoString(row.created_at),
-    slotName: row.slot_name,
-    lines: linesByOrderId.get(row.id) ?? [],
-  }));
+  return ordersResult.rows.map((row) => {
+    const extras = extrasByOrderId.get(row.id);
+    return {
+      id: row.id,
+      status: row.status,
+      paymentMode: row.payment_mode,
+      paymentStatus: row.payment_status,
+      customerName: row.customer_name,
+      phone: row.phone,
+      deliveryPin: row.delivery_pin,
+      deliveryLocality: row.delivery_locality,
+      streetAddress: row.street_address,
+      landmark: row.landmark,
+      packingNote: row.packing_note,
+      subtotalPaise: row.subtotal_paise,
+      discountPaise: row.discount_paise,
+      deliveryChargePaise: row.delivery_charge_paise,
+      totalPaise: row.total_paise,
+      needsReview: row.needs_review,
+      reviewReason: row.review_reason,
+      unrefundedExtraCapturesCount: extras?.count ?? 0,
+      unrefundedExtraCapturesPaise: extras?.totalPaise ?? 0,
+      gatewayOrderId: row.gateway_order_id,
+      holdUntil: row.hold_until ? toIsoString(row.hold_until) : null,
+      createdAt: toIsoString(row.created_at),
+      slotName: row.slot_name,
+      lines: linesByOrderId.get(row.id) ?? [],
+    };
+  });
+}
+
+export async function countExpiredHolds(now = new Date()): Promise<number> {
+  const pool = getPool();
+  const result = await pool.query<{ count: number }>(
+    `SELECT COUNT(*)::int AS count
+     FROM orders
+     WHERE (status = 'PendingPayment' AND hold_kind = 'online' AND hold_until <= $1)
+        OR (status = 'AwaitingConfirmation' AND hold_kind = 'cod' AND hold_until <= $1)`,
+    [now],
+  );
+  return Number(result.rows[0]?.count ?? 0);
 }

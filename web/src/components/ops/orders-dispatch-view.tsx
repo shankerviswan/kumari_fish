@@ -7,12 +7,15 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ClockIcon,
+  CopyIcon,
+  Link2Icon,
   MapPinIcon,
   MessageCircleIcon,
   PackageIcon,
   PhoneIcon,
   RefreshCwIcon,
   SearchIcon,
+  ShieldCheckIcon,
   StickyNoteIcon,
   TruckIcon,
   XCircleIcon,
@@ -57,7 +60,25 @@ const validActiveFilterKeys = new Set<ActiveFilterKey>([
 ])
 
 function isCompletedOrder(order: OpsOrder): boolean {
-  return (order.status === "Delivered" || order.status === "Cancelled") && !order.needsReview
+  return (
+    (order.status === "Delivered" || order.status === "Cancelled") &&
+    !order.needsReview &&
+    order.unrefundedExtraCapturesCount === 0
+  )
+}
+
+function canResolveOrRefund(order: OpsOrder): boolean {
+  return (
+    order.needsReview ||
+    order.unrefundedExtraCapturesCount > 0 ||
+    (order.status === "Cancelled" && order.paymentStatus === "Paid")
+  )
+}
+
+function whatsappHrefWithText(phone: string, text: string): string | null {
+  const base = whatsappHrefForPhone(phone)
+  if (!base) return null
+  return `${base}?text=${encodeURIComponent(text)}`
 }
 
 function initialQueueMode(value?: string): QueueMode {
@@ -390,10 +411,12 @@ function OrderDetailsBody({ order }: { order: OpsOrder }) {
 
 export function OrdersDispatchView({
   orders,
+  expiredHoldsCount = 0,
   initialFilter = "",
   initialQuery = "",
 }: {
   orders: OpsOrder[]
+  expiredHoldsCount?: number
   initialFilter?: string
   initialQuery?: string
 }) {
@@ -411,6 +434,18 @@ export function OrdersDispatchView({
   const [busyId, setBusyId] = useState<number | null>(null)
   const [busyTarget, setBusyTarget] = useState<string | null>(null)
   const [cancelPickerOrderId, setCancelPickerOrderId] = useState<number | null>(null)
+  const [resolvePickerOrderId, setResolvePickerOrderId] = useState<number | null>(null)
+  const [resolveNote, setResolveNote] = useState("")
+  const [reissueConfirmOrderId, setReissueConfirmOrderId] = useState<number | null>(null)
+  const [reissuedLinks, setReissuedLinks] = useState<
+    Record<number, { url: string; expiresAt: string }>
+  >({})
+  const [copiedOrderId, setCopiedOrderId] = useState<number | null>(null)
+  const [releasingHolds, setReleasingHolds] = useState(false)
+  const [holdsNotice, setHoldsNotice] = useState<{
+    tone: "ok" | "error"
+    message: string
+  } | null>(null)
   const [errorsByOrderId, setErrorsByOrderId] = useState<Record<number, string>>({})
 
   const counts = useMemo(() => {
@@ -441,7 +476,7 @@ export function OrdersDispatchView({
         else if (order.status === "Packed") result.Packed += 1
         else if (order.status === "OutForDelivery") result.OutForDelivery += 1
         else if (order.status === "FailedDelivery") result.FailedDelivery += 1
-        if (order.needsReview) result.NeedsReview += 1
+        if (order.needsReview || order.unrefundedExtraCapturesCount > 0) result.NeedsReview += 1
       }
     }
     return result
@@ -504,7 +539,9 @@ export function OrdersDispatchView({
     return orders.filter((order) => {
       if (isCompletedOrder(order)) return false
       if (activeFilter === "AllActive") return true
-      if (activeFilter === "NeedsReview") return order.needsReview
+      if (activeFilter === "NeedsReview") {
+        return order.needsReview || order.unrefundedExtraCapturesCount > 0
+      }
       return order.status === activeFilter
     })
   }, [orders, trimmedQuery, mode, activeFilter, completedFilter])
@@ -577,6 +614,362 @@ export function OrdersDispatchView({
     await submitTransition(order, action)
   }
 
+  async function handleReleaseExpiredHolds() {
+    if (releasingHolds) return
+    setReleasingHolds(true)
+    setHoldsNotice(null)
+    try {
+      const response = await fetch("/api/ops/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "releaseExpiredHolds" }),
+      })
+      const data = (await response.json()) as {
+        error?: string
+        onlineReleased?: number
+        codReleased?: number
+        totalReleased?: number
+      }
+      if (!response.ok) {
+        setHoldsNotice({
+          tone: "error",
+          message: data.error ?? `Could not release expired holds (HTTP ${response.status}).`,
+        })
+        return
+      }
+      const total = data.totalReleased ?? 0
+      const online = data.onlineReleased ?? 0
+      const cod = data.codReleased ?? 0
+      setHoldsNotice({
+        tone: "ok",
+        message:
+          total === 0
+            ? "No expired holds to release right now."
+            : `Released ${total} expired ${total === 1 ? "hold" : "holds"} (${online} online, ${cod} COD).`,
+      })
+      router.refresh()
+    } catch {
+      setHoldsNotice({
+        tone: "error",
+        message: "Network error while releasing expired holds. Please try again.",
+      })
+    } finally {
+      setReleasingHolds(false)
+    }
+  }
+
+  async function handleResolveReview(order: OpsOrder, markRefunded: boolean) {
+    if (busyId !== null) return
+    setBusyId(order.id)
+    setBusyTarget(markRefunded ? "resolve:refunded" : "resolve:clear")
+    setErrorsByOrderId((prev) => {
+      if (!(order.id in prev)) return prev
+      const next = { ...prev }
+      delete next[order.id]
+      return next
+    })
+    try {
+      const response = await fetch("/api/ops/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "resolveReview",
+          orderId: order.id,
+          markRefunded,
+          note: resolveNote.trim() || undefined,
+        }),
+      })
+      if (!response.ok) {
+        let message = `Could not resolve order #${order.id} (HTTP ${response.status}).`
+        try {
+          const data = (await response.json()) as { error?: string }
+          if (data.error) message = data.error
+        } catch {
+          // Keep fallback message.
+        }
+        setErrorsByOrderId((prev) => ({ ...prev, [order.id]: message }))
+        return
+      }
+      setResolvePickerOrderId(null)
+      setResolveNote("")
+      router.refresh()
+    } catch {
+      setErrorsByOrderId((prev) => ({
+        ...prev,
+        [order.id]: "Network error while resolving review. Please try again.",
+      }))
+    } finally {
+      setBusyId(null)
+      setBusyTarget(null)
+    }
+  }
+
+  async function handleReissueLink(order: OpsOrder) {
+    if (busyId !== null) return
+    setBusyId(order.id)
+    setBusyTarget("reissueLink")
+    setErrorsByOrderId((prev) => {
+      if (!(order.id in prev)) return prev
+      const next = { ...prev }
+      delete next[order.id]
+      return next
+    })
+    try {
+      const response = await fetch("/api/ops/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "reissueLink",
+          orderId: order.id,
+        }),
+      })
+      const data = (await response.json()) as {
+        error?: string
+        path?: string
+        expiresAt?: string
+      }
+      if (!response.ok || !data.path || !data.expiresAt) {
+        setErrorsByOrderId((prev) => ({
+          ...prev,
+          [order.id]: data.error ?? `Could not re-issue link for #${order.id}.`,
+        }))
+        return
+      }
+      const origin = typeof window !== "undefined" ? window.location.origin : ""
+      setReissuedLinks((prev) => ({
+        ...prev,
+        [order.id]: {
+          url: `${origin}${data.path}`,
+          expiresAt: data.expiresAt as string,
+        },
+      }))
+      setReissueConfirmOrderId(null)
+    } catch {
+      setErrorsByOrderId((prev) => ({
+        ...prev,
+        [order.id]: "Network error while re-issuing status link. Please try again.",
+      }))
+    } finally {
+      setBusyId(null)
+      setBusyTarget(null)
+    }
+  }
+
+  async function handleCopyLink(orderId: number, url: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopiedOrderId(orderId)
+      window.setTimeout(() => {
+        setCopiedOrderId((current) => (current === orderId ? null : current))
+      }, 2500)
+    } catch {
+      setErrorsByOrderId((prev) => ({
+        ...prev,
+        [orderId]: "Could not copy automatically. Select and copy the link above.",
+      }))
+    }
+  }
+
+  function renderOrderToolsSection(order: OpsOrder) {
+    const isBusy = busyId === order.id
+    const showResolve = canResolveOrRefund(order)
+    const isResolveOpen = resolvePickerOrderId === order.id
+    const isReissueConfirmOpen = reissueConfirmOrderId === order.id
+    const reissued = reissuedLinks[order.id]
+    const showRefundAction =
+      order.unrefundedExtraCapturesCount > 0 ||
+      (order.status === "Cancelled" && order.paymentStatus === "Paid")
+    const shareHref = reissued
+      ? whatsappHrefWithText(
+          order.phone,
+          `Hi ${order.customerName}, here is your updated Kumari Fish Market order #${order.id} status link: ${reissued.url}`,
+        )
+      : null
+
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {showResolve ? (
+            <button
+              type="button"
+              disabled={isBusy}
+              aria-expanded={isResolveOpen}
+              onClick={() => {
+                setResolvePickerOrderId((current) => (current === order.id ? null : order.id))
+                setResolveNote("")
+              }}
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-turmeric/60 bg-secondary px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
+            >
+              <ShieldCheckIcon className="size-3.5" aria-hidden="true" />
+              <span>
+                {showRefundAction ? "Mark Refunded / Resolve" : "Resolve Review"}
+              </span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            disabled={isBusy}
+            aria-expanded={isReissueConfirmOpen}
+            onClick={() =>
+              setReissueConfirmOrderId((current) => (current === order.id ? null : order.id))
+            }
+            className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50"
+          >
+            <Link2Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <span>Re-issue status link</span>
+          </button>
+        </div>
+
+        {isResolveOpen ? (
+          <div
+            role="region"
+            aria-label={`Resolve review or refund for order #${order.id}`}
+            className="space-y-2.5 rounded-xl border border-turmeric/50 bg-secondary/40 p-3"
+          >
+            <p className="text-xs font-bold text-ink">
+              {showRefundAction
+                ? `Confirm refund / resolve review for order #${order.id}`
+                : `Resolve review flag for order #${order.id}`}
+            </p>
+            <input
+              type="text"
+              value={resolveNote}
+              onChange={(event) => setResolveNote(event.target.value)}
+              placeholder="Refund reference ID or note (optional)"
+              className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-xs text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              {showRefundAction ? (
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleResolveReview(order, true)}
+                  className="inline-flex min-h-9 items-center justify-center rounded-full bg-ink px-3.5 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+                >
+                  {isBusy && busyTarget === "resolve:refunded"
+                    ? "Saving..."
+                    : "Mark Refunded & Resolve"}
+                </button>
+              ) : null}
+              {order.needsReview ? (
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleResolveReview(order, false)}
+                  className="inline-flex min-h-9 items-center justify-center rounded-full border border-ink/30 bg-card px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
+                >
+                  {isBusy && busyTarget === "resolve:clear"
+                    ? "Saving..."
+                    : "Clear Review Only"}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  setResolvePickerOrderId(null)
+                  setResolveNote("")
+                }}
+                className="inline-flex min-h-9 items-center justify-center rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-muted-foreground hover:border-ink hover:text-ink disabled:opacity-50"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {isReissueConfirmOpen ? (
+          <div
+            role="region"
+            aria-label={`Confirm link re-issue for order #${order.id}`}
+            className="flex flex-col gap-2.5 rounded-xl border border-border bg-background/70 p-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <p className="text-xs text-ink">
+              <span className="font-bold">Generate a new status link?</span> This replaces the
+              customer&rsquo;s previous link for #{order.id}.
+            </p>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleReissueLink(order)}
+                className="inline-flex min-h-9 items-center justify-center rounded-full bg-ink px-3.5 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+              >
+                {isBusy && busyTarget === "reissueLink" ? "Generating..." : "Generate new link"}
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => setReissueConfirmOrderId(null)}
+                className="inline-flex min-h-9 items-center justify-center rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-ink hover:border-ink disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {reissued ? (
+          <div className="space-y-2 rounded-xl border border-whatsapp/40 bg-whatsapp/10 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-bold text-ink">
+                New status link ready (valid until {formatOrderTime(reissued.expiresAt)})
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  setReissuedLinks((prev) => {
+                    const next = { ...prev }
+                    delete next[order.id]
+                    return next
+                  })
+                }
+                aria-label="Dismiss status link"
+                className="rounded-full p-1 text-muted-foreground hover:bg-card hover:text-ink"
+              >
+                <XIcon className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="break-all rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[11px] text-ink">
+              {reissued.url}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyLink(order.id, reissued.url)}
+                className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full bg-ink px-3.5 text-xs font-bold text-card transition-colors hover:bg-ink/90"
+              >
+                {copiedOrderId === order.id ? (
+                  <>
+                    <CheckIcon className="size-3.5" aria-hidden="true" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <CopyIcon className="size-3.5" aria-hidden="true" />
+                    <span>Copy link</span>
+                  </>
+                )}
+              </button>
+              {shareHref ? (
+                <a
+                  href={shareHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-whatsapp/40 bg-card px-3.5 text-xs font-bold text-ink transition-colors hover:border-whatsapp"
+                >
+                  <MessageCircleIcon className="size-3.5 text-whatsapp" aria-hidden="true" />
+                  <span>Send on WhatsApp</span>
+                </a>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -589,7 +982,7 @@ export function OrdersDispatchView({
           </h1>
         </div>
 
-        <div className="flex w-full items-center gap-2 sm:max-w-md">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:max-w-xl sm:flex-nowrap">
           <div className="relative flex-1">
             <SearchIcon
               className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -616,6 +1009,25 @@ export function OrdersDispatchView({
           </div>
           <button
             type="button"
+            onClick={handleReleaseExpiredHolds}
+            disabled={releasingHolds}
+            className={
+              expiredHoldsCount > 0
+                ? "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-turmeric/60 bg-secondary px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
+                : "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50"
+            }
+          >
+            <ClockIcon className="size-3.5" aria-hidden="true" />
+            <span>
+              {releasingHolds
+                ? "Releasing..."
+                : expiredHoldsCount > 0
+                  ? `Release expired (${expiredHoldsCount})`
+                  : "Release expired"}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => startRefresh(() => router.refresh())}
             disabled={isRefreshing}
             aria-label="Refresh orders"
@@ -629,6 +1041,27 @@ export function OrdersDispatchView({
           </button>
         </div>
       </div>
+
+      {holdsNotice ? (
+        <div
+          role={holdsNotice.tone === "error" ? "alert" : "status"}
+          className={
+            holdsNotice.tone === "error"
+              ? "flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs font-semibold text-destructive"
+              : "flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-semibold text-ink"
+          }
+        >
+          <span>{holdsNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setHoldsNotice(null)}
+            aria-label="Dismiss notice"
+            className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-ink"
+          >
+            <XIcon className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
 
       {/* Top-level 2-mode segmented toggle */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -891,6 +1324,20 @@ export function OrdersDispatchView({
                       </div>
 
                       <OrderDetailsBody order={order} />
+
+                      {errorsByOrderId[order.id] ? (
+                        <div
+                          role="alert"
+                          className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-semibold text-destructive"
+                        >
+                          <XCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                          <span>{errorsByOrderId[order.id]}</span>
+                        </div>
+                      ) : null}
+
+                      <div className="border-t border-border pt-3">
+                        {renderOrderToolsSection(order)}
+                      </div>
                     </div>
                   ) : null}
                 </article>
@@ -956,13 +1403,25 @@ export function OrdersDispatchView({
                   </time>
                 </div>
 
-                {order.needsReview ? (
+                {order.needsReview || order.unrefundedExtraCapturesCount > 0 ? (
                   <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-destructive">
                     <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <div className="text-xs">
-                      <p className="font-bold tracking-wide uppercase">Needs Review</p>
+                      <p className="font-bold tracking-wide uppercase">
+                        {order.unrefundedExtraCapturesCount > 0 && !order.needsReview
+                          ? "Duplicate Payment — Refund Needed"
+                          : "Needs Review"}
+                      </p>
                       {order.reviewReason ? (
                         <p className="mt-0.5 text-destructive/90">{order.reviewReason}</p>
+                      ) : null}
+                      {order.unrefundedExtraCapturesCount > 0 ? (
+                        <p className="mt-0.5 text-destructive/90">
+                          {order.unrefundedExtraCapturesCount} extra{" "}
+                          {order.unrefundedExtraCapturesCount === 1 ? "capture" : "captures"}{" "}
+                          totalling {formatRupees(order.unrefundedExtraCapturesPaise)} marked for
+                          refund.
+                        </p>
                       ) : null}
                     </div>
                   </div>
@@ -1087,6 +1546,11 @@ export function OrdersDispatchView({
                       : null}
                   </div>
                 ) : null}
+
+                {/* Review/refund resolution + status link re-issue */}
+                <div className="mt-3.5 border-t border-border pt-3.5">
+                  {renderOrderToolsSection(order)}
+                </div>
               </article>
             )
           })}

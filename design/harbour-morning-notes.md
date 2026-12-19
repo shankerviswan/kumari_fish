@@ -11,6 +11,7 @@ Home and Product follow the Harbour Morning exports in `design/design-reference`
 - **Checkout:** Accepted. Harbour Morning layout at `/[locale]/checkout`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-checkout.md`. Offers Razorpay online payment alongside COD when Razorpay env keys are set; falls back to COD-only otherwise. The server still prices the order.
 - **Order status:** Accepted. Harbour Morning layout at `/[locale]/orders/[token]`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-order-status.md`.
 - **Policies & Support:** Harbour Morning `v1/` page at `/[locale]/policies` with desktop sticky quick-jump sidebar, mobile anchor pills, and sections for Delivery Policy, Freshness & Refunds, FAQ accordion, Contact & Shop Location, Privacy Policy, and Terms of Service backed by `loadStore()` and DB zone/locality data. All 6 `StoreShell` footer links now route to `/[locale]/policies#<section>`.
+- **Staff Ops Dashboard (`/ops`):** Custom Harbour Morning staff console backed by Payload `Users` session auth (`owner` / `staff`) with `/ops/login`, `/ops` Overview (clickable KPIs, recent orders, low-stock alerts), `/ops/orders` (Active Queue vs Completed & Cancelled, inline cancel stock disposition, refund/review resolution, order-link re-issue, and manual expired-hold release), `/ops/products` (inline price/stock via `apply_inventory`, add/edit product, media upload via `/api/media`, combos), and `/ops/settings` (Delivery Slots, Zones & PINs, Shop Details). Cron endpoint `POST /api/cron/release-holds` (protected by `CRON_SECRET`) releases expired online and COD holds.
 
 ## Delivery scope (do not confuse with UI)
 
@@ -82,7 +83,8 @@ Phone Home product cards sit in a horizontal snap strip (~260px wide). From `md`
 
 Launch blockers (need backend and DB work, not a visual pass):
 
-- **Prepaid checkout.** Razorpay prepaid checkout and signed webhook capture are now wired (enabled automatically when `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are set in `.env`). Run a Test Mode capture before enabling public ordering.
+- **Prepaid checkout.** Razorpay prepaid checkout and signed webhook capture are now wired (enabled automatically when `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are set in `.env` and online payments are enabled in `/ops/settings`). Run a Test Mode capture before enabling public ordering.
+- **Deployment & launch ops.** On deploy (e.g. Railway), run `migrate:payload` then `migrate:app` before `next start`, set `CRON_SECRET` and schedule `POST /api/cron/release-holds` every 5–10 minutes to release abandoned payment/COD holds, and attach a persistent Volume (or Cloudflare R2 later) so Payload `/api/media` uploads survive redeploys.
 
 Cart and checkout:
 
