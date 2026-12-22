@@ -18,11 +18,16 @@ export type OpsOrder = {
   paymentStatus: string;
   customerName: string;
   phone: string;
+  deliveryMode: "local" | "courier";
   deliveryPin: string | null;
   deliveryLocality: string | null;
+  deliveryCity: string | null;
+  deliveryState: string | null;
   streetAddress: string | null;
   landmark: string | null;
   packingNote: string | null;
+  trackingPartner: string | null;
+  trackingNumber: string | null;
   subtotalPaise: number;
   discountPaise: number;
   deliveryChargePaise: number;
@@ -227,11 +232,16 @@ export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
     payment_status: string;
     customer_name: string;
     phone: string;
+    delivery_mode: "local" | "courier";
     delivery_pin: string | null;
     delivery_locality: string | null;
+    delivery_city: string | null;
+    delivery_state: string | null;
     street_address: string | null;
     landmark: string | null;
     packing_note: string | null;
+    tracking_partner: string | null;
+    tracking_number: string | null;
     subtotal_paise: number;
     discount_paise: number;
     delivery_charge_paise: number;
@@ -273,11 +283,16 @@ export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
       o.payment_status,
       o.customer_name,
       o.phone,
+      o.delivery_mode,
       o.delivery_pin,
       o.delivery_locality,
+      o.delivery_city,
+      o.delivery_state,
       o.street_address,
       o.landmark,
       o.packing_note,
+      o.tracking_partner,
+      o.tracking_number,
       o.items_paise AS subtotal_paise,
       o.discount_paise,
       o.delivery_paise AS delivery_charge_paise,
@@ -375,11 +390,16 @@ export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
       paymentStatus: row.payment_status,
       customerName: row.customer_name,
       phone: row.phone,
+      deliveryMode: row.delivery_mode,
       deliveryPin: row.delivery_pin,
       deliveryLocality: row.delivery_locality,
+      deliveryCity: row.delivery_city,
+      deliveryState: row.delivery_state,
       streetAddress: row.street_address,
       landmark: row.landmark,
       packingNote: row.packing_note,
+      trackingPartner: row.tracking_partner,
+      trackingNumber: row.tracking_number,
       subtotalPaise: row.subtotal_paise,
       discountPaise: row.discount_paise,
       deliveryChargePaise: row.delivery_charge_paise,

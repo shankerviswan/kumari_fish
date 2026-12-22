@@ -44,11 +44,16 @@ export type OrderStatusPayload = {
   pin: null;
   /** Orders do not store the chosen locality. */
   locality: null;
+  deliveryMode: "local" | "courier";
   deliveryPin: string | null;
   deliveryLocality: string | null;
+  deliveryCity: string | null;
+  deliveryState: string | null;
   streetAddress: string | null;
   landmark: string | null;
   packingNote: string | null;
+  trackingPartner: string | null;
+  trackingNumber: string | null;
   slotName: string | null;
   lines: OrderStatusLine[];
 };
@@ -65,16 +70,22 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
     customer_name: string | null;
     phone: string | null;
     channel: string | null;
+    delivery_mode: "local" | "courier";
     delivery_pin: string | null;
     delivery_locality: string | null;
+    delivery_city: string | null;
+    delivery_state: string | null;
     street_address: string | null;
     landmark: string | null;
     packing_note: string | null;
+    tracking_partner: string | null;
+    tracking_number: string | null;
     slot_name: string | null;
   }>(
     `SELECT t.order_id, t.expires_at, o.status, o.payment_status, o.total_paise, o.delivery_paise,
             o.customer_name, o.phone, o.channel,
-            o.delivery_pin, o.delivery_locality, o.street_address, o.landmark, o.packing_note,
+            o.delivery_mode, o.delivery_pin, o.delivery_locality, o.delivery_city, o.delivery_state,
+            o.street_address, o.landmark, o.packing_note, o.tracking_partner, o.tracking_number,
             s.name AS slot_name
      FROM order_tokens t
      JOIN orders o ON o.id = t.order_id
@@ -117,11 +128,16 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
     channel: row.channel,
     pin: null,
     locality: null,
+    deliveryMode: row.delivery_mode,
     deliveryPin: row.delivery_pin,
     deliveryLocality: row.delivery_locality,
+    deliveryCity: row.delivery_city,
+    deliveryState: row.delivery_state,
     streetAddress: row.street_address,
     landmark: row.landmark,
     packingNote: row.packing_note,
+    trackingPartner: row.tracking_partner,
+    trackingNumber: row.tracking_number,
     slotName: row.slot_name,
     lines: lines.rows.map((line) => ({
       nameEn: line.name_en,

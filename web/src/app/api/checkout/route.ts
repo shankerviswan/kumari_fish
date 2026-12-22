@@ -8,7 +8,10 @@ type Body = {
   lines?: CartLine[]
   phone?: string
   customerName?: string
+  deliveryMode?: "local" | "courier"
   locality?: string
+  city?: string
+  state?: string
   pin?: string
   streetAddress?: string
   landmark?: string
@@ -20,7 +23,9 @@ type Body = {
 export async function POST(request: Request) {
   const body = (await request.json()) as Body
   const lines = Array.isArray(body.lines) ? body.lines : []
+  const deliveryMode = body.deliveryMode === "courier" ? "courier" : "local"
   const paymentMode = body.paymentMode === "ONLINE" ? "ONLINE" : "COD"
+  const slotId = body.slotId !== undefined && body.slotId !== null ? Number(body.slotId) : undefined
   try {
     if (paymentMode === "ONLINE") {
       const keyId = process.env.RAZORPAY_KEY_ID
@@ -36,12 +41,15 @@ export async function POST(request: Request) {
         lines,
         phone: body.phone ?? "",
         customerName: body.customerName ?? "",
-        locality: body.locality ?? "",
+        deliveryMode,
+        locality: body.locality,
+        city: body.city,
+        state: body.state,
         pin: body.pin ?? "",
         streetAddress: body.streetAddress ?? "",
         landmark: body.landmark,
         packingNote: body.packingNote,
-        slotId: Number(body.slotId),
+        slotId,
         channel: "online",
       })
 
@@ -65,12 +73,15 @@ export async function POST(request: Request) {
       lines,
       phone: body.phone ?? "",
       customerName: body.customerName ?? "",
-      locality: body.locality ?? "",
+      deliveryMode,
+      locality: body.locality,
+      city: body.city,
+      state: body.state,
       pin: body.pin ?? "",
       streetAddress: body.streetAddress ?? "",
       landmark: body.landmark,
       packingNote: body.packingNote,
-      slotId: Number(body.slotId),
+      slotId,
       channel: "cod",
     })
     return NextResponse.json({

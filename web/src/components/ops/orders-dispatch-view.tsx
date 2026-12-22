@@ -292,7 +292,11 @@ function lineDisplayName(nameEn: string, sizeLabel: string | null): string {
 
 function OrderDetailsBody({ order }: { order: OpsOrder }) {
   const waHref = whatsappHrefForPhone(order.phone)
-  const localityPin = [order.deliveryLocality, order.deliveryPin].filter(Boolean).join(" · ")
+  const isCourier = order.deliveryMode === "courier"
+  const cityState = [order.deliveryCity, order.deliveryState].filter(Boolean).join(", ")
+  const localityPin = isCourier
+    ? [cityState, order.deliveryPin].filter(Boolean).join(" · ")
+    : [order.deliveryLocality, order.deliveryPin].filter(Boolean).join(" · ")
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -436,6 +440,9 @@ export function OrdersDispatchView({
   const [cancelPickerOrderId, setCancelPickerOrderId] = useState<number | null>(null)
   const [resolvePickerOrderId, setResolvePickerOrderId] = useState<number | null>(null)
   const [resolveNote, setResolveNote] = useState("")
+  const [trackingOrderId, setTrackingOrderId] = useState<number | null>(null)
+  const [trackingPartnerInput, setTrackingPartnerInput] = useState("")
+  const [trackingNumberInput, setTrackingNumberInput] = useState("")
   const [reissueConfirmOrderId, setReissueConfirmOrderId] = useState<number | null>(null)
   const [reissuedLinks, setReissuedLinks] = useState<
     Record<number, { url: string; expiresAt: string }>
@@ -523,6 +530,10 @@ export function OrdersDispatchView({
         if (queryDigits && order.phone.replace(/\D/g, "").includes(queryDigits)) return true
         if (order.deliveryPin?.toLowerCase().includes(lower)) return true
         if (order.deliveryLocality?.toLowerCase().includes(lower)) return true
+        if (order.deliveryCity?.toLowerCase().includes(lower)) return true
+        if (order.deliveryState?.toLowerCase().includes(lower)) return true
+        if (order.trackingPartner?.toLowerCase().includes(lower)) return true
+        if (order.trackingNumber?.toLowerCase().includes(lower)) return true
         if (order.slotName?.toLowerCase().includes(lower)) return true
         return false
       })
@@ -704,6 +715,52 @@ export function OrdersDispatchView({
     }
   }
 
+  async function handleUpdateTracking(order: OpsOrder, event: React.FormEvent) {
+    event.preventDefault()
+    if (busyId !== null) return
+    setBusyId(order.id)
+    setBusyTarget("updateTracking")
+    setErrorsByOrderId((prev) => {
+      if (!(order.id in prev)) return prev
+      const next = { ...prev }
+      delete next[order.id]
+      return next
+    })
+    try {
+      const response = await fetch("/api/ops/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "updateTracking",
+          orderId: order.id,
+          trackingPartner: trackingPartnerInput.trim(),
+          trackingNumber: trackingNumberInput.trim(),
+        }),
+      })
+      if (!response.ok) {
+        let message = `Could not save tracking for order #${order.id} (HTTP ${response.status}).`
+        try {
+          const data = (await response.json()) as { error?: string }
+          if (data.error) message = data.error
+        } catch {
+          // Keep fallback message.
+        }
+        setErrorsByOrderId((prev) => ({ ...prev, [order.id]: message }))
+        return
+      }
+      setTrackingOrderId(null)
+      router.refresh()
+    } catch {
+      setErrorsByOrderId((prev) => ({
+        ...prev,
+        [order.id]: "Network error while saving courier tracking. Please try again.",
+      }))
+    } finally {
+      setBusyId(null)
+      setBusyTarget(null)
+    }
+  }
+
   async function handleReissueLink(order: OpsOrder) {
     if (busyId !== null) return
     setBusyId(order.id)
@@ -774,6 +831,9 @@ export function OrdersDispatchView({
     const isBusy = busyId === order.id
     const showResolve = canResolveOrRefund(order)
     const isResolveOpen = resolvePickerOrderId === order.id
+    const isCourier = order.deliveryMode === "courier"
+    const hasTracking = Boolean(order.trackingPartner || order.trackingNumber)
+    const isTrackingOpen = trackingOrderId === order.id
     const isReissueConfirmOpen = reissueConfirmOrderId === order.id
     const reissued = reissuedLinks[order.id]
     const showRefundAction =
@@ -788,7 +848,38 @@ export function OrdersDispatchView({
 
     return (
       <div className="space-y-3">
+        {isCourier && hasTracking ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-ink/20 bg-secondary/60 px-3 py-2 text-xs text-ink">
+            <TruckIcon className="size-3.5 shrink-0 text-ink" aria-hidden="true" />
+            <span className="font-bold">Tracking:</span>
+            <span>
+              {[order.trackingPartner, order.trackingNumber].filter(Boolean).join(" · ")}
+            </span>
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-center gap-2">
+          {isCourier ? (
+            <button
+              type="button"
+              disabled={isBusy}
+              aria-expanded={isTrackingOpen}
+              onClick={() => {
+                if (isTrackingOpen) {
+                  setTrackingOrderId(null)
+                } else {
+                  setTrackingOrderId(order.id)
+                  setTrackingPartnerInput(order.trackingPartner ?? "")
+                  setTrackingNumberInput(order.trackingNumber ?? "")
+                }
+              }}
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-ink/30 bg-secondary px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-50"
+            >
+              <TruckIcon className="size-3.5" aria-hidden="true" />
+              <span>{hasTracking ? "Edit Tracking" : "Add Tracking"}</span>
+            </button>
+          ) : null}
+
           {showResolve ? (
             <button
               type="button"
@@ -820,6 +911,53 @@ export function OrdersDispatchView({
             <span>Re-issue status link</span>
           </button>
         </div>
+
+        {isCourier && isTrackingOpen ? (
+          <form
+            onSubmit={(event) => handleUpdateTracking(order, event)}
+            aria-label={`Courier tracking for order #${order.id}`}
+            className="space-y-2.5 rounded-xl border border-border bg-background/70 p-3"
+          >
+            <p className="text-xs font-bold text-ink">
+              Courier tracking for order #{order.id}
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <input
+                type="text"
+                value={trackingPartnerInput}
+                onChange={(event) => setTrackingPartnerInput(event.target.value)}
+                placeholder="Courier partner (e.g. DTDC, India Post)"
+                aria-label="Courier partner"
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-xs text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+              />
+              <input
+                type="text"
+                value={trackingNumberInput}
+                onChange={(event) => setTrackingNumberInput(event.target.value)}
+                placeholder="Tracking / AWB number"
+                aria-label="Tracking number"
+                className="min-h-10 w-full rounded-xl border border-border bg-card px-3 font-mono text-xs text-ink placeholder:font-sans placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="submit"
+                disabled={isBusy}
+                className="inline-flex min-h-9 items-center justify-center rounded-full bg-ink px-3.5 text-xs font-bold text-card transition-colors hover:bg-ink/90 disabled:opacity-50"
+              >
+                {isBusy && busyTarget === "updateTracking" ? "Saving..." : "Save tracking"}
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => setTrackingOrderId(null)}
+                className="inline-flex min-h-9 items-center justify-center rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-muted-foreground hover:border-ink hover:text-ink disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : null}
 
         {isResolveOpen ? (
           <div
@@ -1230,7 +1368,11 @@ export function OrdersDispatchView({
             if (isCompletedOrder(order)) {
               const isExpanded = Boolean(expandedOrderIds[order.id])
               const locality =
-                order.deliveryLocality || order.deliveryPin || "Local delivery"
+                order.deliveryMode === "courier"
+                  ? [order.deliveryCity, order.deliveryState, order.deliveryPin]
+                      .filter(Boolean)
+                      .join(", ") || "All-India Courier"
+                  : order.deliveryLocality || order.deliveryPin || "Local delivery"
 
               return (
                 <article
@@ -1251,6 +1393,15 @@ export function OrdersDispatchView({
                         className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${statusPillClass(order.status)}`}
                       >
                         {statusLabels[order.status] ?? order.status}
+                      </span>
+                      <span
+                        className={
+                          order.deliveryMode === "courier"
+                            ? "rounded-full border border-ink/25 bg-secondary px-2 py-0.5 text-[11px] font-bold text-ink"
+                            : "rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-bold text-muted-foreground"
+                        }
+                      >
+                        {order.deliveryMode === "courier" ? "Courier" : "Local"}
                       </span>
                       <span className="truncate text-sm font-semibold text-ink">
                         {order.customerName}
@@ -1289,6 +1440,15 @@ export function OrdersDispatchView({
                     <div className="space-y-4 border-t border-border bg-background/30 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={
+                              order.deliveryMode === "courier"
+                                ? "rounded-full border border-ink/25 bg-secondary px-2.5 py-0.5 font-bold text-ink"
+                                : "rounded-full border border-border bg-card px-2.5 py-0.5 font-bold text-muted-foreground"
+                            }
+                          >
+                            {order.deliveryMode === "courier" ? "Courier" : "Local"}
+                          </span>
                           <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-bold text-ink uppercase">
                             {order.paymentMode}
                           </span>
@@ -1363,6 +1523,15 @@ export function OrdersDispatchView({
                       className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${statusPillClass(order.status)}`}
                     >
                       {statusLabels[order.status] ?? order.status}
+                    </span>
+                    <span
+                      className={
+                        order.deliveryMode === "courier"
+                          ? "rounded-full border border-ink/25 bg-secondary px-2.5 py-0.5 text-xs font-bold text-ink"
+                          : "rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-bold text-muted-foreground"
+                      }
+                    >
+                      {order.deliveryMode === "courier" ? "Courier" : "Local"}
                     </span>
                     <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-bold text-ink uppercase">
                       {order.paymentMode}

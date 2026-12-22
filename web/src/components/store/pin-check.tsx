@@ -4,11 +4,26 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { formatRupees } from "@/lib/money"
 import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { StoreCopy } from "@/server/catalogue"
 
-type ServedLocality = { locality: string }
-export type DeliveryArea = { pin: string; locality: string }
+const INDIAN_PIN_RE = /^[1-9][0-9]{5}$/
+
+type ServedLocality = { locality: string; chargePaise?: number; freeAbovePaise?: number }
+type CourierOption = {
+  courierChargePaise: number
+  courierFreeAbovePaise: number
+  courierEtaText: string
+}
+export type DeliveryMode = "courier" | "local"
+export type DeliveryArea = {
+  pin: string
+  locality: string
+  mode: DeliveryMode
+  chargePaise?: number
+  freeAbovePaise?: number
+}
 export type UnservedHelp = {
   address: string
   hours?: string
@@ -33,6 +48,17 @@ export function buildUnservedHelp(copy: StoreCopy): UnservedHelp {
   }
 }
 
+function formatCourierSummary(option: CourierOption): string {
+  const fee =
+    option.courierChargePaise === 0
+      ? "Free"
+      : option.courierFreeAbovePaise > 0
+        ? `${formatRupees(option.courierChargePaise)} (Free above ${formatRupees(option.courierFreeAbovePaise)})`
+        : formatRupees(option.courierChargePaise)
+  const eta = option.courierEtaText.trim()
+  return eta ? `All-India Courier · ${fee} · ${eta}` : `All-India Courier · ${fee}`
+}
+
 const DELIVERY_AREA_KEY = "kumari.deliveryArea"
 export const DELIVERY_AREA_EVENT = "kumari:delivery-area-changed"
 
@@ -42,14 +68,22 @@ export function readSavedDeliveryArea(): DeliveryArea | null {
     const raw = window.sessionStorage.getItem(DELIVERY_AREA_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<DeliveryArea> | null
-    if (
-      parsed &&
-      typeof parsed.pin === "string" &&
-      parsed.pin.trim() &&
-      typeof parsed.locality === "string" &&
-      parsed.locality.trim()
-    ) {
-      return { pin: parsed.pin.trim(), locality: parsed.locality.trim() }
+    if (!parsed || typeof parsed.pin !== "string" || !parsed.pin.trim()) return null
+    const pin = parsed.pin.trim()
+    if (parsed.mode === "courier") {
+      return { pin, locality: "", mode: "courier" }
+    }
+    // Backwards compatibility: treat saved values without `mode` as "local" when locality is present.
+    if (typeof parsed.locality === "string" && parsed.locality.trim()) {
+      return {
+        pin,
+        locality: parsed.locality.trim(),
+        mode: "local",
+        ...(typeof parsed.chargePaise === "number" ? { chargePaise: parsed.chargePaise } : {}),
+        ...(typeof parsed.freeAbovePaise === "number"
+          ? { freeAbovePaise: parsed.freeAbovePaise }
+          : {}),
+      }
     }
     return null
   } catch {
@@ -104,6 +138,7 @@ export function PinCheck({
   const localityId = useId()
   const [pin, setPin] = useState("")
   const [localities, setLocalities] = useState<ServedLocality[]>([])
+  const [courierOption, setCourierOption] = useState<CourierOption | null>(null)
   const [choice, setChoice] = useState("")
   const [message, setMessage] = useState("")
   const [confirmed, setConfirmed] = useState(false)
@@ -135,7 +170,9 @@ export function PinCheck({
       setChoice(saved.locality)
       setConfirmed(true)
       setEditing(false)
-      setMessage(`${yesRef.current} ${saved.locality}`)
+      setMessage(
+        saved.mode === "courier" ? "All-India Courier" : `${yesRef.current} ${saved.locality}`,
+      )
       onConfirmedRef.current?.(saved)
     }
 
@@ -146,14 +183,18 @@ export function PinCheck({
         setPin(next.pin)
         setChoice(next.locality)
         setLocalities([])
+        setCourierOption(null)
         setConfirmed(true)
         setUnserved(false)
         setEditing(false)
-        setMessage(`${yesRef.current} ${next.locality}`)
+        setMessage(
+          next.mode === "courier" ? "All-India Courier" : `${yesRef.current} ${next.locality}`,
+        )
       } else {
         setPin("")
         setChoice("")
         setLocalities([])
+        setCourierOption(null)
         setConfirmed(false)
         setUnserved(false)
         setEditing(true)
@@ -164,15 +205,62 @@ export function PinCheck({
     return () => window.removeEventListener(DELIVERY_AREA_EVENT, onAreaChanged)
   }, [])
 
+  function confirmCourier(trimmedPin: string, option: CourierOption) {
+    const area: DeliveryArea = { pin: trimmedPin, locality: "", mode: "courier" }
+    setLocalities([])
+    setCourierOption(null)
+    setChoice("")
+    setConfirmed(true)
+    setUnserved(false)
+    setEditing(false)
+    setMessage(formatCourierSummary(option))
+    persistArea(area)
+    onConfirmed?.(area)
+  }
+
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
+    const trimmed = pin.trim()
     setChoice("")
     setMessage("")
     setConfirmed(false)
     setUnserved(false)
-    const response = await fetch(`/api/delivery/check?pin=${encodeURIComponent(pin)}`)
-    const body = (await response.json()) as { localities: ServedLocality[] }
+    setLocalities([])
+    setCourierOption(null)
+
+    if (!INDIAN_PIN_RE.test(trimmed)) {
+      setMessage("Enter a valid 6-digit Indian PIN code (cannot start with 0).")
+      return
+    }
+
+    const response = await fetch(`/api/delivery/check?pin=${encodeURIComponent(trimmed)}`)
+    const body = (await response.json()) as {
+      localities?: ServedLocality[]
+      courierAvailable?: boolean
+      courierChargePaise?: number
+      courierFreeAbovePaise?: number
+      courierEtaText?: string
+    }
     const served = body.localities ?? []
+    const courierAvailable = Boolean(body.courierAvailable)
+    const option: CourierOption = {
+      courierChargePaise: body.courierChargePaise ?? 0,
+      courierFreeAbovePaise: body.courierFreeAbovePaise ?? 0,
+      courierEtaText: body.courierEtaText ?? "",
+    }
+
+    if (courierAvailable && served.length === 0) {
+      confirmCourier(trimmed, option)
+      return
+    }
+
+    if (courierAvailable && served.length > 0) {
+      setCourierOption(option)
+      setLocalities(served)
+      setUnserved(false)
+      return
+    }
+
     setLocalities(served)
     if (served.length === 0) {
       setMessage(no)
@@ -182,7 +270,7 @@ export function PinCheck({
     }
   }
 
-  // A PIN can cover places we do not serve, so delivery is confirmed only for the chosen locality.
+  // For direct local delivery, a PIN can cover places we do not serve, so delivery is confirmed only for the chosen locality.
   async function onChoose(locality: string) {
     setChoice(locality)
     if (!locality) {
@@ -192,15 +280,26 @@ export function PinCheck({
       onConfirmed?.(null)
       return
     }
+    const trimmed = pin.trim()
     const response = await fetch(
-      `/api/delivery/check?pin=${encodeURIComponent(pin)}&locality=${encodeURIComponent(locality)}`,
+      `/api/delivery/check?pin=${encodeURIComponent(trimmed)}&locality=${encodeURIComponent(locality)}`,
     )
     const body = (await response.json()) as { covered?: boolean }
     const covered = Boolean(body.covered)
     setConfirmed(covered)
     setEditing(!covered)
     if (covered) {
-      const area = { pin: pin.trim(), locality }
+      const matched = localities.find((row) => row.locality === locality)
+      const area: DeliveryArea = {
+        pin: trimmed,
+        locality,
+        mode: "local",
+        ...(typeof matched?.chargePaise === "number" ? { chargePaise: matched.chargePaise } : {}),
+        ...(typeof matched?.freeAbovePaise === "number"
+          ? { freeAbovePaise: matched.freeAbovePaise }
+          : {}),
+      }
+      setCourierOption(null)
       persistArea(area)
       onConfirmed?.(area)
     } else {
@@ -216,6 +315,7 @@ export function PinCheck({
   function onPinChange(value: string) {
     setPin(value)
     setLocalities([])
+    setCourierOption(null)
     setChoice("")
     setMessage("")
     setConfirmed(false)
@@ -232,7 +332,7 @@ export function PinCheck({
             Delivering to <span className="font-bold tabular-nums">{pin}</span>
           </span>
           {freeDeliveryLabel ? <span className="text-muted-foreground"> · {freeDeliveryLabel}</span> : null}
-          <span className="mt-0.5 block truncate text-[11px] font-semibold text-ink">{message}</span>
+          <span className="mt-0.5 block text-[11px] font-semibold text-ink">{message}</span>
         </p>
         <button
           type="button"
@@ -247,7 +347,7 @@ export function PinCheck({
 
   if (header) {
     return (
-      <form onSubmit={onSubmit} className="flex flex-col gap-2">
+      <form onSubmit={onSubmit} className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label htmlFor={pinId} className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-ink">
             <PinIcon className="text-ink" />
@@ -272,23 +372,15 @@ export function PinCheck({
             </Button>
           </div>
         </div>
-        {localities.length > 0 ? (
-          <Field>
-            <FieldLabel htmlFor={localityId} className="text-xs font-semibold text-ink">{choose}</FieldLabel>
-            <select
-              id={localityId}
-              name="locality"
-              value={choice}
-              onChange={(event) => void onChoose(event.target.value)}
-              className="min-h-11 w-full rounded-xl border border-border bg-card px-2.5 text-base text-ink"
-            >
-              <option value="">{choose}</option>
-              {localities.map((row) => (
-                <option key={row.locality} value={row.locality}>{row.locality}</option>
-              ))}
-            </select>
-          </Field>
-        ) : null}
+        <DeliveryChoicePicker
+          localityId={localityId}
+          choose={choose}
+          localities={localities}
+          choice={choice}
+          courierOption={courierOption}
+          onConfirmCourier={() => courierOption && confirmCourier(pin.trim(), courierOption)}
+          onChoose={(value) => void onChoose(value)}
+        />
         {message ? (
           <p role="status" className="rounded-xl border border-border bg-card px-3 py-2 text-xs leading-normal font-medium text-ink">
             {message}
@@ -320,7 +412,7 @@ export function PinCheck({
 
   if (strip) {
     return (
-      <form onSubmit={onSubmit} className="flex flex-col gap-2">
+      <form onSubmit={onSubmit} className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label htmlFor={pinId} className="flex items-center gap-1.5 text-xs font-semibold text-card">
             <PinIcon />
@@ -342,23 +434,16 @@ export function PinCheck({
             </Button>
           </div>
         </div>
-        {localities.length > 0 ? (
-          <Field>
-            <FieldLabel htmlFor={localityId} className="text-card">{choose}</FieldLabel>
-            <select
-              id={localityId}
-              name="locality"
-              value={choice}
-              onChange={(event) => void onChoose(event.target.value)}
-              className="min-h-11 w-full rounded-xl border border-input bg-card px-2.5 text-base text-ink"
-            >
-              <option value="">{choose}</option>
-              {localities.map((row) => (
-                <option key={row.locality} value={row.locality}>{row.locality}</option>
-              ))}
-            </select>
-          </Field>
-        ) : null}
+        <DeliveryChoicePicker
+          localityId={localityId}
+          choose={choose}
+          localities={localities}
+          choice={choice}
+          courierOption={courierOption}
+          onConfirmCourier={() => courierOption && confirmCourier(pin.trim(), courierOption)}
+          onChoose={(value) => void onChoose(value)}
+          darkSurface
+        />
         {message ? <p role="status" className="rounded-xl bg-card px-3 py-2 text-sm leading-normal text-ink">{message}</p> : null}
         {unserved && unservedHelp ? <UnservedHelpPanel help={unservedHelp} pin={pin} /> : null}
       </form>
@@ -383,26 +468,100 @@ export function PinCheck({
         </Field>
         <Button type="submit" className="h-auto min-h-12 w-full whitespace-normal sm:w-auto">{action}</Button>
       </FieldGroup>
-      {localities.length > 0 ? (
-        <Field>
-          <FieldLabel htmlFor={localityId}>{choose}</FieldLabel>
-          <select
-            id={localityId}
-            name="locality"
-            value={choice}
-            onChange={(event) => void onChoose(event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-input bg-card px-2.5 text-base text-ink"
-          >
-            <option value="">{choose}</option>
-            {localities.map((row) => (
-              <option key={row.locality} value={row.locality}>{row.locality}</option>
-            ))}
-          </select>
-        </Field>
-      ) : null}
+      <DeliveryChoicePicker
+        localityId={localityId}
+        choose={choose}
+        localities={localities}
+        choice={choice}
+        courierOption={courierOption}
+        onConfirmCourier={() => courierOption && confirmCourier(pin.trim(), courierOption)}
+        onChoose={(value) => void onChoose(value)}
+      />
       {message ? <p role="status" className="text-sm leading-normal text-foreground">{message}</p> : null}
       {unserved && unservedHelp ? <UnservedHelpPanel help={unservedHelp} pin={pin} /> : null}
     </form>
+  )
+}
+
+function DeliveryChoicePicker({
+  localityId,
+  choose,
+  localities,
+  choice,
+  courierOption,
+  onConfirmCourier,
+  onChoose,
+  darkSurface = false,
+}: {
+  localityId: string
+  choose: string
+  localities: ServedLocality[]
+  choice: string
+  courierOption: CourierOption | null
+  onConfirmCourier: () => void
+  onChoose: (locality: string) => void
+  darkSurface?: boolean
+}) {
+  if (localities.length === 0) return null
+
+  if (!courierOption) {
+    return (
+      <Field>
+        <FieldLabel htmlFor={localityId} className={darkSurface ? "text-card" : "text-xs font-semibold text-ink"}>
+          {choose}
+        </FieldLabel>
+        <select
+          id={localityId}
+          name="locality"
+          value={choice}
+          onChange={(event) => onChoose(event.target.value)}
+          className="min-h-11 w-full rounded-xl border border-border bg-card px-2.5 text-base text-ink"
+        >
+          <option value="">{choose}</option>
+          {localities.map((row) => (
+            <option key={row.locality} value={row.locality}>{row.locality}</option>
+          ))}
+        </select>
+      </Field>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2 rounded-xl border border-ink bg-secondary p-3 text-xs text-ink">
+        <div>
+          <p className="font-bold text-ink">All-India Courier (Default)</p>
+          <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+            {formatCourierSummary(courierOption)}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onConfirmCourier}
+          className="inline-flex min-h-10 items-center justify-center rounded-full bg-turmeric px-4 text-xs font-bold text-ink hover:bg-turmeric/90"
+        >
+          Use All-India Courier
+        </button>
+      </div>
+
+      <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3 text-xs text-ink">
+        <label htmlFor={localityId} className="font-bold text-ink">
+          Local Direct Delivery (Optional)
+        </label>
+        <select
+          id={localityId}
+          name="locality"
+          value={choice}
+          onChange={(event) => onChoose(event.target.value)}
+          className="min-h-11 w-full rounded-xl border border-border bg-background px-2.5 text-sm text-ink"
+        >
+          <option value="">{choose}</option>
+          {localities.map((row) => (
+            <option key={row.locality} value={row.locality}>{row.locality}</option>
+          ))}
+        </select>
+      </div>
+    </div>
   )
 }
 

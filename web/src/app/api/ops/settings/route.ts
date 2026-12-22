@@ -25,7 +25,7 @@ function revalidateOpsAndStorefront() {
 }
 
 type SettingsActionBody =
-  | {
+  |     {
       action: "updateShop";
       brandName?: string;
       address?: string;
@@ -34,6 +34,10 @@ type SettingsActionBody =
       whatsappE164?: string;
       fssai?: string;
       onlinePaymentsEnabled?: boolean;
+      courierEnabled?: boolean;
+      courierChargePaise?: number;
+      courierFreeAbovePaise?: number;
+      courierEtaText?: string;
     }
   | {
       action: "createZone";
@@ -117,6 +121,12 @@ export async function POST(request: Request) {
         ) {
           throw new DomainError("VALIDATION", "onlinePaymentsEnabled must be a boolean.");
         }
+        if (
+          body.courierEnabled !== undefined &&
+          typeof body.courierEnabled !== "boolean"
+        ) {
+          throw new DomainError("VALIDATION", "courierEnabled must be a boolean.");
+        }
         const shop = await updateShopSettings(
           {
             brandName: String(body.brandName ?? ""),
@@ -126,6 +136,17 @@ export async function POST(request: Request) {
             whatsappE164: String(body.whatsappE164 ?? ""),
             fssai: String(body.fssai ?? ""),
             onlinePaymentsEnabled: body.onlinePaymentsEnabled,
+            courierEnabled: body.courierEnabled,
+            courierChargePaise:
+              body.courierChargePaise !== undefined
+                ? requireFiniteNumber(body.courierChargePaise, "courierChargePaise")
+                : undefined,
+            courierFreeAbovePaise:
+              body.courierFreeAbovePaise !== undefined
+                ? requireFiniteNumber(body.courierFreeAbovePaise, "courierFreeAbovePaise")
+                : undefined,
+            courierEtaText:
+              body.courierEtaText !== undefined ? String(body.courierEtaText) : undefined,
           },
           actor,
         );

@@ -5,7 +5,13 @@ import { useEffect, useState } from "react"
 import { formatRupees } from "@/lib/money"
 import type { ProductCard, StoreCopy } from "@/server/catalogue"
 import { type CartItem, useCart } from "./cart-context"
-import { PinCheck, buildUnservedHelp } from "./pin-check"
+import {
+  DELIVERY_AREA_EVENT,
+  PinCheck,
+  buildUnservedHelp,
+  readSavedDeliveryArea,
+  type DeliveryArea,
+} from "./pin-check"
 
 export const packingNoteKey = "kumari-packing-note"
 
@@ -27,6 +33,17 @@ export function CartView({
   upsells: ProductCard[]
 }) {
   const cart = useCart()
+  const [savedArea, setSavedArea] = useState<DeliveryArea | null>(null)
+
+  useEffect(() => {
+    setSavedArea(readSavedDeliveryArea())
+    const onAreaChanged = (event: Event) => {
+      const next = (event as CustomEvent<DeliveryArea | null>).detail ?? null
+      setSavedArea(next)
+    }
+    window.addEventListener(DELIVERY_AREA_EVENT, onAreaChanged)
+    return () => window.removeEventListener(DELIVERY_AREA_EVENT, onAreaChanged)
+  }, [])
 
   if (!cart.hydrated) {
     return (
@@ -36,8 +53,20 @@ export function CartView({
     )
   }
 
+  const isLocalMode = savedArea?.mode === "local"
+  const activeFreeAbovePaise = isLocalMode
+    ? (savedArea?.freeAbovePaise ?? freeAbovePaise)
+    : copy.courierEnabled
+      ? copy.courierFreeAbovePaise
+      : freeAbovePaise
+  const activeDeliveryChargePaise = isLocalMode
+    ? (savedArea?.chargePaise ?? deliveryChargePaise)
+    : copy.courierEnabled
+      ? copy.courierChargePaise
+      : deliveryChargePaise
+
   const subtotal = cartSubtotalPaise(cart.items)
-  const delivery = deliveryAmountPaise(subtotal, freeAbovePaise, deliveryChargePaise)
+  const delivery = deliveryAmountPaise(subtotal, activeFreeAbovePaise, activeDeliveryChargePaise)
   const estimate = subtotal + (delivery ?? 0)
   const offers = upsells
     .filter((product) => {
@@ -63,8 +92,8 @@ export function CartView({
             {cart.count} {cart.count === 1 ? "item" : copy.text["nav.items"]}
           </p>
         </div>
-        {freeAbovePaise > 0 ? (
-          <FreeDeliveryBanner subtotal={subtotal} freeAbovePaise={freeAbovePaise} />
+        {activeFreeAbovePaise > 0 ? (
+          <FreeDeliveryBanner subtotal={subtotal} freeAbovePaise={activeFreeAbovePaise} />
         ) : null}
       </section>
 
@@ -108,8 +137,8 @@ export function CartView({
             </section>
             <BillSummary
               subtotal={subtotal}
-              freeAbovePaise={freeAbovePaise}
-              deliveryChargePaise={deliveryChargePaise}
+              freeAbovePaise={activeFreeAbovePaise}
+              deliveryChargePaise={activeDeliveryChargePaise}
               delivery={delivery}
               estimate={estimate}
             />
@@ -128,8 +157,8 @@ export function CartView({
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
             <div className="min-w-0">
               <p className="text-sm font-bold tabular-nums">{formatRupees(estimate)}</p>
-              {freeAbovePaise > 0 ? (
-                <p className="truncate text-[11px] text-turmeric">{freeDeliveryCopy(subtotal, freeAbovePaise)}</p>
+              {activeFreeAbovePaise > 0 ? (
+                <p className="truncate text-[11px] text-turmeric">{freeDeliveryCopy(subtotal, activeFreeAbovePaise)}</p>
               ) : null}
             </div>
             <Link href={`/${locale}/checkout`} className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-turmeric px-5 text-xs font-bold text-ink">

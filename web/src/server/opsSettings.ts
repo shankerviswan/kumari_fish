@@ -11,6 +11,10 @@ export type OpsShopSettings = {
   fssai: string;
   onlinePaymentsEnabled: boolean;
   razorpayConfigured: boolean;
+  courierEnabled: boolean;
+  courierChargePaise: number;
+  courierFreeAbovePaise: number;
+  courierEtaText: string;
 };
 
 export type OpsLocality = {
@@ -122,8 +126,14 @@ export async function readOpsSettings(): Promise<OpsSettingsData> {
       whatsapp_e164: string;
       fssai: string;
       online_payments_enabled: boolean;
+      courier_enabled: boolean;
+      courier_charge_paise: number;
+      courier_free_above_paise: number;
+      courier_eta_text: string;
     }>(
-      `SELECT brand_name, address, order_hours, phone_display, whatsapp_e164, fssai, online_payments_enabled
+      `SELECT brand_name, address, order_hours, phone_display, whatsapp_e164, fssai,
+              online_payments_enabled, courier_enabled, courier_charge_paise,
+              courier_free_above_paise, courier_eta_text
        FROM settings
        WHERE id = 1`,
     ),
@@ -180,6 +190,11 @@ export async function readOpsSettings(): Promise<OpsSettingsData> {
     fssai: row?.fssai ?? "",
     onlinePaymentsEnabled: Boolean(row?.online_payments_enabled),
     razorpayConfigured: isRazorpayConfigured(),
+    courierEnabled: row?.courier_enabled ?? true,
+    courierChargePaise: row?.courier_charge_paise ?? 9900,
+    courierFreeAbovePaise: row?.courier_free_above_paise ?? 120000,
+    courierEtaText:
+      row?.courier_eta_text ?? "Orders before 2 PM dispatch same day · 3–5 working days",
   };
 
   const localitiesByZone = new Map<number, OpsLocality[]>();
@@ -223,6 +238,10 @@ export async function updateShopSettings(
     whatsappE164: string;
     fssai: string;
     onlinePaymentsEnabled?: boolean;
+    courierEnabled?: boolean;
+    courierChargePaise?: number;
+    courierFreeAbovePaise?: number;
+    courierEtaText?: string;
   },
   actor = "staff",
 ): Promise<OpsShopSettings> {
@@ -248,14 +267,42 @@ export async function updateShopSettings(
   ) {
     throw new DomainError("VALIDATION", "onlinePaymentsEnabled must be a boolean.");
   }
+  if (input.courierEnabled !== undefined && typeof input.courierEnabled !== "boolean") {
+    throw new DomainError("VALIDATION", "courierEnabled must be a boolean.");
+  }
+  const courierChargePaise =
+    input.courierChargePaise !== undefined
+      ? parseNonNegativeInt(input.courierChargePaise, "Courier delivery charge")
+      : null;
+  const courierFreeAbovePaise =
+    input.courierFreeAbovePaise !== undefined
+      ? parseNonNegativeInt(input.courierFreeAbovePaise, "Courier free delivery threshold")
+      : null;
+  const courierEtaText =
+    input.courierEtaText !== undefined ? input.courierEtaText.trim() : null;
+  if (courierEtaText !== null && !courierEtaText) {
+    throw new DomainError("VALIDATION", "Courier ETA text is required.");
+  }
 
   return withTx(async (client) => {
-    const result = await client.query<{ online_payments_enabled: boolean }>(
+    const result = await client.query<{
+      online_payments_enabled: boolean;
+      courier_enabled: boolean;
+      courier_charge_paise: number;
+      courier_free_above_paise: number;
+      courier_eta_text: string;
+    }>(
       `INSERT INTO settings (
         id, online_hold_minutes, cod_hold_minutes, discount_cap_paise,
         order_link_days_after_delivery, open_order_link_days, online_payments_enabled,
-        brand_name, address, order_hours, phone_display, whatsapp_e164, fssai
-      ) VALUES (1, 15, 180, 500000, 7, 30, COALESCE($7, false), $1, $2, $3, $4, $5, $6)
+        brand_name, address, order_hours, phone_display, whatsapp_e164, fssai,
+        courier_enabled, courier_charge_paise, courier_free_above_paise, courier_eta_text
+      ) VALUES (
+        1, 15, 180, 500000, 7, 30, COALESCE($7, false),
+        $1, $2, $3, $4, $5, $6,
+        COALESCE($8, true), COALESCE($9, 9900), COALESCE($10, 120000),
+        COALESCE($11, 'Orders before 2 PM dispatch same day · 3–5 working days')
+      )
       ON CONFLICT (id) DO UPDATE SET
         brand_name = EXCLUDED.brand_name,
         address = EXCLUDED.address,
@@ -263,8 +310,13 @@ export async function updateShopSettings(
         phone_display = EXCLUDED.phone_display,
         whatsapp_e164 = EXCLUDED.whatsapp_e164,
         fssai = EXCLUDED.fssai,
-        online_payments_enabled = COALESCE($7, settings.online_payments_enabled)
-      RETURNING online_payments_enabled`,
+        online_payments_enabled = COALESCE($7, settings.online_payments_enabled),
+        courier_enabled = COALESCE($8, settings.courier_enabled),
+        courier_charge_paise = COALESCE($9, settings.courier_charge_paise),
+        courier_free_above_paise = COALESCE($10, settings.courier_free_above_paise),
+        courier_eta_text = COALESCE($11, settings.courier_eta_text)
+      RETURNING online_payments_enabled, courier_enabled, courier_charge_paise,
+                courier_free_above_paise, courier_eta_text`,
       [
         brandName,
         address,
@@ -273,16 +325,30 @@ export async function updateShopSettings(
         whatsappE164,
         fssai,
         input.onlinePaymentsEnabled ?? null,
+        input.courierEnabled ?? null,
+        courierChargePaise,
+        courierFreeAbovePaise,
+        courierEtaText,
       ],
     );
 
-    const onlinePaymentsEnabled = Boolean(result.rows[0]?.online_payments_enabled);
+    const saved = result.rows[0];
+    const onlinePaymentsEnabled = Boolean(saved?.online_payments_enabled);
+    const savedCourierEnabled = Boolean(saved?.courier_enabled);
+    const savedCourierChargePaise = saved?.courier_charge_paise ?? 9900;
+    const savedCourierFreeAbovePaise = saved?.courier_free_above_paise ?? 120000;
+    const savedCourierEtaText =
+      saved?.courier_eta_text ?? "Orders before 2 PM dispatch same day · 3–5 working days";
 
     await recordAudit(client, "settings", "1", "update_shop", actor, {
       brandName,
       phoneDisplay,
       whatsappE164,
       onlinePaymentsEnabled,
+      courierEnabled: savedCourierEnabled,
+      courierChargePaise: savedCourierChargePaise,
+      courierFreeAbovePaise: savedCourierFreeAbovePaise,
+      courierEtaText: savedCourierEtaText,
     });
 
     return {
@@ -294,6 +360,10 @@ export async function updateShopSettings(
       fssai,
       onlinePaymentsEnabled,
       razorpayConfigured: isRazorpayConfigured(),
+      courierEnabled: savedCourierEnabled,
+      courierChargePaise: savedCourierChargePaise,
+      courierFreeAbovePaise: savedCourierFreeAbovePaise,
+      courierEtaText: savedCourierEtaText,
     };
   });
 }

@@ -12,6 +12,10 @@ export type StoreCopy = {
   whatsappE164: string;
   orderHours: string;
   fssai: string;
+  courierEnabled: boolean;
+  courierChargePaise: number;
+  courierFreeAbovePaise: number;
+  courierEtaText: string;
   text: Record<string, string>;
 };
 
@@ -121,8 +125,14 @@ export async function loadStore(locale: Locale): Promise<StoreCopy> {
     whatsapp_e164: string;
     order_hours: string;
     fssai: string;
+    courier_enabled: boolean;
+    courier_charge_paise: number;
+    courier_free_above_paise: number;
+    courier_eta_text: string;
   }>(
-    `SELECT brand_name, address, phone_display, whatsapp_e164, order_hours, fssai FROM settings WHERE id = 1`,
+    `SELECT brand_name, address, phone_display, whatsapp_e164, order_hours, fssai,
+            courier_enabled, courier_charge_paise, courier_free_above_paise, courier_eta_text
+     FROM settings WHERE id = 1`,
   );
   const strings = await getPool().query<{ string_key: string; locale: string; value: string }>(
     `SELECT string_key, locale, value FROM ui_strings WHERE string_key = ANY($1::text[]) AND locale IN ($2, 'en')`,
@@ -142,6 +152,11 @@ export async function loadStore(locale: Locale): Promise<StoreCopy> {
     whatsappE164: row?.whatsapp_e164 ?? "",
     orderHours: row?.order_hours ?? "",
     fssai: row?.fssai ?? "",
+    courierEnabled: row?.courier_enabled ?? true,
+    courierChargePaise: row?.courier_charge_paise ?? 9900,
+    courierFreeAbovePaise: row?.courier_free_above_paise ?? 120000,
+    courierEtaText:
+      row?.courier_eta_text ?? "Orders before 2 PM dispatch same day · 3–5 working days",
     text,
   };
 }
@@ -310,6 +325,33 @@ export async function deliveryCovers(locality: string, pin: string): Promise<boo
     [locality.trim(), pin.trim()],
   );
   return result.rowCount === 1;
+}
+
+export type CourierSettings = {
+  courierEnabled: boolean;
+  courierChargePaise: number;
+  courierFreeAbovePaise: number;
+  courierEtaText: string;
+};
+
+export async function readCourierSettings(): Promise<CourierSettings> {
+  const result = await getPool().query<{
+    courier_enabled: boolean;
+    courier_charge_paise: number;
+    courier_free_above_paise: number;
+    courier_eta_text: string;
+  }>(
+    `SELECT courier_enabled, courier_charge_paise, courier_free_above_paise, courier_eta_text
+     FROM settings WHERE id = 1`,
+  );
+  const row = result.rows[0];
+  return {
+    courierEnabled: row?.courier_enabled ?? true,
+    courierChargePaise: row?.courier_charge_paise ?? 9900,
+    courierFreeAbovePaise: row?.courier_free_above_paise ?? 120000,
+    courierEtaText:
+      row?.courier_eta_text ?? "Orders before 2 PM dispatch same day · 3–5 working days",
+  };
 }
 
 export async function localitiesForPin(pin: string): Promise<{ locality: string; chargePaise: number; freeAbovePaise: number }[]> {

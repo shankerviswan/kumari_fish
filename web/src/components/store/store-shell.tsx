@@ -58,6 +58,12 @@ export function StoreShell({
   const [confirmedArea, setConfirmedArea] = useState<DeliveryArea | null>(null)
   const tickerAreas = areas.length > 0 ? areas : sampleAreas
   const subtotal = cartSubtotalPaise(cart.items)
+  const activeFreeAbovePaise =
+    confirmedArea?.mode === "local"
+      ? (confirmedArea.freeAbovePaise ?? freeAbovePaise)
+      : copy.courierEnabled
+        ? copy.courierFreeAbovePaise
+        : freeAbovePaise
 
   useEffect(() => {
     setConfirmedArea(readSavedDeliveryArea())
@@ -138,7 +144,11 @@ export function StoreShell({
             >
               <MapPinIcon className="size-3.5 shrink-0 text-ink sm:size-4" aria-hidden="true" />
               {confirmedArea ? (
-                <span className="truncate">{confirmedArea.locality} · {confirmedArea.pin}</span>
+                <span className="truncate">
+                  {confirmedArea.mode === "courier"
+                    ? `Courier · ${confirmedArea.pin}`
+                    : `${confirmedArea.locality} · ${confirmedArea.pin}`}
+                </span>
               ) : (
                 <>
                   <span className="sm:hidden">PIN</span>
@@ -174,7 +184,7 @@ export function StoreShell({
               : "hidden"}
           >
             <div className="mb-3 flex items-center justify-between gap-2">
-              <p className="text-xs font-bold text-ink">Check local delivery</p>
+              <p className="text-xs font-bold text-ink">Check delivery PIN</p>
               <button
                 type="button"
                 aria-label="Close"
@@ -192,7 +202,11 @@ export function StoreShell({
               yes={copy.text["home.pinYes"]}
               no={copy.text["home.pinNo"]}
               localityNo={copy.text["home.pinLocalityNo"]}
-              freeDeliveryLabel={`${copy.text["home.freeAbove"]} ${formatRupees(freeAbovePaise)}`}
+              freeDeliveryLabel={
+                activeFreeAbovePaise > 0
+                  ? `${copy.text["home.freeAbove"]} ${formatRupees(activeFreeAbovePaise)}`
+                  : undefined
+              }
               onConfirmed={setConfirmedArea}
               unservedHelp={buildUnservedHelp(copy)}
             />
@@ -242,9 +256,9 @@ export function StoreShell({
             <div className="min-w-0">
               <p className="text-sm font-bold tabular-nums">{formatRupees(subtotal)}</p>
               <p className="truncate text-[11px] text-turmeric">
-                {freeAbovePaise > 0 && subtotal < freeAbovePaise
-                  ? `Add ${formatRupees(freeAbovePaise - subtotal)} for free delivery`
-                  : freeAbovePaise > 0 && subtotal >= freeAbovePaise
+                {activeFreeAbovePaise > 0 && subtotal < activeFreeAbovePaise
+                  ? `Add ${formatRupees(activeFreeAbovePaise - subtotal)} for free delivery`
+                  : activeFreeAbovePaise > 0 && subtotal >= activeFreeAbovePaise
                     ? "Free delivery unlocked!"
                     : `${cart.count} ${copy.text["nav.items"]}`}
               </p>

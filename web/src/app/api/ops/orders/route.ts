@@ -5,6 +5,7 @@ import {
   reissueOrderLink,
   releaseAllExpiredHolds,
   resolveOrderReview,
+  updateOrderTracking,
 } from "../../../../server/opsOrders";
 import { requireStaffActor } from "../../../../server/staffAuth";
 
@@ -18,6 +19,12 @@ type OpsOrdersBody =
   | {
       action: "reissueLink";
       orderId?: unknown;
+    }
+  | {
+      action: "updateTracking";
+      orderId?: unknown;
+      trackingPartner?: unknown;
+      trackingNumber?: unknown;
     }
   | {
       action: "releaseExpiredHolds";
@@ -73,6 +80,26 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Valid orderId is required." }, { status: 400 });
       }
       const result = await reissueOrderLink({ orderId, actor });
+      return NextResponse.json({ ok: true, ...result });
+    }
+
+    if (body.action === "updateTracking") {
+      const orderId = parsePositiveInt(body.orderId);
+      if (!orderId) {
+        return NextResponse.json({ error: "Valid orderId is required." }, { status: 400 });
+      }
+      const trackingPartner =
+        typeof body.trackingPartner === "string" ? body.trackingPartner : null;
+      const trackingNumber =
+        typeof body.trackingNumber === "string" ? body.trackingNumber : null;
+      const result = await updateOrderTracking({
+        orderId,
+        actor,
+        trackingPartner,
+        trackingNumber,
+      });
+      revalidatePath("/[locale]", "layout");
+      revalidatePath("/ops", "layout");
       return NextResponse.json({ ok: true, ...result });
     }
 

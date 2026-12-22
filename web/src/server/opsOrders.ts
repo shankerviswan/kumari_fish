@@ -152,6 +152,49 @@ export async function reissueOrderLink(input: {
   });
 }
 
+export async function updateOrderTracking(input: {
+  orderId: number;
+  actor: string;
+  trackingPartner?: string | null;
+  trackingNumber?: string | null;
+}): Promise<{
+  orderId: number;
+  trackingPartner: string | null;
+  trackingNumber: string | null;
+}> {
+  const trackingPartner = input.trackingPartner?.trim() || null;
+  const trackingNumber = input.trackingNumber?.trim() || null;
+
+  return withTx(async (client) => {
+    const order = await lockOrder(client, input.orderId);
+
+    await client.query(
+      `UPDATE orders
+       SET tracking_partner = $2,
+           tracking_number = $3
+       WHERE id = $1`,
+      [order.id, trackingPartner, trackingNumber],
+    );
+
+    await writeAudit(client, {
+      entity: "order",
+      entityId: order.id,
+      action: "tracking_updated",
+      actor: input.actor,
+      details: {
+        trackingPartner,
+        trackingNumber,
+      },
+    });
+
+    return {
+      orderId: order.id,
+      trackingPartner,
+      trackingNumber,
+    };
+  });
+}
+
 export async function releaseAllExpiredHolds(now = new Date()): Promise<{
   onlineReleased: number;
   codReleased: number;

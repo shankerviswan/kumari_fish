@@ -4,10 +4,13 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { formatRupees } from "@/lib/money"
+import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { StoreCopy } from "@/server/catalogue"
 import { cartSubtotalPaise, packingNoteKey } from "./cart-view"
 import { type CartItem, useCart } from "./cart-context"
-import { readSavedDeliveryArea } from "./pin-check"
+import { readSavedDeliveryArea, type DeliveryMode } from "./pin-check"
+
+const INDIAN_PIN_RE = /^[1-9][0-9]{5}$/
 
 type Slot = { id: number; name: string }
 type ServedLocality = { locality: string; chargePaise: number; freeAbovePaise: number }
@@ -89,10 +92,16 @@ export function CheckoutView({
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [pin, setPin] = useState("")
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(() =>
+    copy.courierEnabled ? "courier" : "local",
+  )
+  const [courierAvailable, setCourierAvailable] = useState(copy.courierEnabled)
   const [localities, setLocalities] = useState<ServedLocality[]>([])
   const [loadingLocalities, setLoadingLocalities] = useState(false)
   const [localityStatus, setLocalityStatus] = useState("")
   const [locality, setLocality] = useState("")
+  const [city, setCity] = useState("")
+  const [stateName, setStateName] = useState("")
   const [streetAddress, setStreetAddress] = useState("")
   const [landmark, setLandmark] = useState("")
   const [packingNote, setPackingNote] = useState("")
@@ -121,6 +130,11 @@ export function CheckoutView({
     if (!saved) return
     let active = true
     setPin(saved.pin)
+    if (saved.mode === "local") {
+      setDeliveryMode("local")
+    } else if (copy.courierEnabled) {
+      setDeliveryMode("courier")
+    }
     const requestId = ++localityRequestIdRef.current
     const savedDigits = saved.pin.replace(/\D/g, "")
     lastCheckedPinRef.current = savedDigits
@@ -129,15 +143,22 @@ export function CheckoutView({
       try {
         const response = await fetch(`/api/delivery/check?pin=${encodeURIComponent(saved.pin)}`)
         if (!response.ok) throw new Error("Could not check delivery PIN.")
-        const body = (await response.json()) as { localities?: ServedLocality[] }
+        const body = (await response.json()) as {
+          localities?: ServedLocality[]
+          courierAvailable?: boolean
+        }
         if (!active || pinEditedRef.current || requestId !== localityRequestIdRef.current) return
         const served = body.localities ?? []
+        const canCourier = Boolean(body.courierAvailable)
         setLocalities(served)
-        if (served.length === 0 && savedDigits.length === 6) {
+        setCourierAvailable(canCourier)
+        if (!canCourier && served.length === 0 && savedDigits.length === 6) {
           setLocalityStatus("We don't deliver to this PIN yet.")
         }
-        if (served.some((row) => row.locality === saved.locality)) {
+        if (saved.mode === "local" && served.some((row) => row.locality === saved.locality)) {
           setLocality(saved.locality)
+        } else if (!canCourier && served.length > 0) {
+          setDeliveryMode("local")
         }
       } catch {
         // Ignore prefill network errors; the customer can still enter and check their PIN.
@@ -150,7 +171,7 @@ export function CheckoutView({
     return () => {
       active = false
     }
-  }, [])
+  }, [copy.courierEnabled])
 
   if (!cart.hydrated) {
     return (
@@ -160,42 +181,90 @@ export function CheckoutView({
     )
   }
 
+  const isCourier = deliveryMode === "courier"
   const subtotal = cartSubtotalPaise(cart.items)
   const selectedLocality = localities.find((row) => row.locality === locality) ?? null
-  const effectiveFreeAbovePaise = selectedLocality ? selectedLocality.freeAbovePaise : freeAbovePaise
-  const effectiveDeliveryChargePaise = selectedLocality ? selectedLocality.chargePaise : deliveryChargePaise
+  const effectiveFreeAbovePaise = isCourier
+    ? copy.courierFreeAbovePaise
+    : selectedLocality
+      ? selectedLocality.freeAbovePaise
+      : freeAbovePaise
+  const effectiveDeliveryChargePaise = isCourier
+    ? copy.courierChargePaise
+    : selectedLocality
+      ? selectedLocality.chargePaise
+      : deliveryChargePaise
   const delivery = deliveryAmountPaise(subtotal, effectiveFreeAbovePaise, effectiveDeliveryChargePaise)
   const estimate = subtotal + (delivery ?? 0)
   const selectedSlot = slots.find((slot) => String(slot.id) === slotId)
-  const cannotPlace = pending || slots.length === 0 || locality === "" || !streetAddress.trim()
+  const pinValid = INDIAN_PIN_RE.test(pin.trim())
+  const cannotPlace = isCourier
+    ? pending ||
+      !onlinePaymentEnabled ||
+      !copy.courierEnabled ||
+      !pinValid ||
+      !streetAddress.trim() ||
+      !city.trim() ||
+      !stateName.trim()
+    : pending || slots.length === 0 || locality === "" || !streetAddress.trim()
+
   const deliveryDetail = delivery == null
     ? "Delivery calculated at checkout"
     : delivery === 0
       ? "Free delivery"
       : `${formatRupees(delivery)} delivery`
-  const barDetail = selectedSlot ? `${selectedSlot.name} · ${deliveryDetail}` : deliveryDetail
+  const barDetail = isCourier
+    ? `All-India Courier · ${deliveryDetail}`
+    : selectedSlot
+      ? `${selectedSlot.name} · ${deliveryDetail}`
+      : deliveryDetail
 
-  async function loadLocalities(nextPin: string) {
+  const baseWhatsapp = buildWhatsappHref(copy.whatsappE164)
+  const whatsappOrderHref = baseWhatsapp
+    ? `${baseWhatsapp}?text=${encodeURIComponent(
+        `Hi ${copy.brandName}, I'd like to place a courier order (${cart.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")} · ${formatRupees(estimate)}) to PIN ${pin.trim() || "..."}.`,
+      )}`
+    : null
+
+  async function loadPinInfo(nextPin: string) {
     const digits = nextPin.replace(/\D/g, "")
     const requestId = ++localityRequestIdRef.current
     lastCheckedPinRef.current = digits
     setLocality("")
     setLocalityStatus("")
+
+    if (!INDIAN_PIN_RE.test(digits)) {
+      setLocalities([])
+      setCourierAvailable(false)
+      setLocalityStatus("Enter a valid 6-digit Indian PIN code (cannot start with 0).")
+      setLoadingLocalities(false)
+      return
+    }
+
     setLoadingLocalities(true)
     try {
       const response = await fetch(`/api/delivery/check?pin=${encodeURIComponent(digits)}`)
       if (!response.ok) throw new Error("Could not check delivery PIN.")
-      const body = (await response.json()) as { localities?: ServedLocality[] }
+      const body = (await response.json()) as {
+        localities?: ServedLocality[]
+        courierAvailable?: boolean
+      }
       if (requestId !== localityRequestIdRef.current) return
       const served = body.localities ?? []
+      const canCourier = Boolean(body.courierAvailable)
       setLocalities(served)
-      if (served.length === 0) {
+      setCourierAvailable(canCourier)
+      if (!canCourier && served.length === 0) {
         setLocalityStatus("We don't deliver to this PIN yet.")
+      } else if (!canCourier && served.length > 0) {
+        setDeliveryMode("local")
+      } else if (canCourier && served.length === 0) {
+        setDeliveryMode("courier")
       }
     } catch {
       if (requestId !== localityRequestIdRef.current) return
       setLocalities([])
-      setLocalityStatus("Could not check localities for this PIN. Please try again.")
+      setLocalityStatus("Could not check delivery options for this PIN. Please try again.")
     } finally {
       if (requestId === localityRequestIdRef.current) {
         setLoadingLocalities(false)
@@ -219,22 +288,43 @@ export function CheckoutView({
     })
     setPending(true)
     try {
-      const effectivePaymentMode: PaymentMode = onlinePaymentEnabled ? paymentMode : "COD"
+      const effectivePaymentMode: PaymentMode = isCourier
+        ? "ONLINE"
+        : onlinePaymentEnabled
+          ? paymentMode
+          : "COD"
+      const payload = isCourier
+        ? {
+            lines,
+            phone,
+            customerName: name,
+            deliveryMode: "courier" as const,
+            pin: pin.trim(),
+            streetAddress,
+            landmark,
+            city,
+            state: stateName,
+            packingNote,
+            paymentMode: "ONLINE" as const,
+          }
+        : {
+            lines,
+            phone,
+            customerName: name,
+            deliveryMode: "local" as const,
+            locality,
+            pin: pin.trim(),
+            streetAddress,
+            landmark,
+            packingNote,
+            slotId: Number(slotId),
+            paymentMode: effectivePaymentMode,
+          }
+
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          lines,
-          phone,
-          customerName: name,
-          locality,
-          pin,
-          streetAddress,
-          landmark,
-          packingNote,
-          slotId: Number(slotId),
-          paymentMode: effectivePaymentMode,
-        }),
+        body: JSON.stringify(payload),
       })
       const body = (await response.json()) as {
         message?: string
@@ -318,82 +408,97 @@ export function CheckoutView({
         <form onSubmit={onSubmit} className="flex flex-col gap-6">
           <div className="grid items-start gap-6 lg:grid-cols-[1fr_380px] lg:gap-8">
             <div className="flex flex-col gap-4">
-            <OrderSummary
-              items={cart.items}
-              packingNote={packingNote}
-              onPackingNote={(value) => {
-                setPackingNote(value)
-                window.sessionStorage.setItem(packingNoteKey, value)
-              }}
-            />
-            <ContactFields name={name} phone={phone} onName={setName} onPhone={setPhone} />
-            <DeliverToFields
-              pinLabel={copy.text["home.pinLabel"]}
-              localityLabel={copy.text["home.pinChoose"]}
-              pin={pin}
-              locality={locality}
-              localities={localities}
-              loadingLocalities={loadingLocalities}
-              localityStatus={localityStatus}
-              streetAddress={streetAddress}
-              landmark={landmark}
-              onPin={(value) => {
-                pinEditedRef.current = true
-                setPin(value)
-                setLocalities([])
-                setLocality("")
-                setLocalityStatus("")
-                const digits = value.replace(/\D/g, "")
-                if (digits.length === 6) {
-                  void loadLocalities(digits)
-                } else {
-                  localityRequestIdRef.current += 1
-                  lastCheckedPinRef.current = ""
-                  setLoadingLocalities(false)
-                }
-              }}
-              onPinBlur={() => {
-                const digits = pin.replace(/\D/g, "")
-                if (digits.length === 6 && digits !== lastCheckedPinRef.current && !loadingLocalities) {
-                  void loadLocalities(digits)
-                }
-              }}
-              onLocality={setLocality}
-              onStreetAddress={setStreetAddress}
-              onLandmark={setLandmark}
-            />
-            <SlotChips slots={slots} slotId={slotId} onSlot={setSlotId} />
-            <PaymentChoice
-              onlinePaymentEnabled={onlinePaymentEnabled}
-              paymentMode={paymentMode}
-              onPaymentMode={setPaymentMode}
-            />
-            {message ? (
-              <p ref={errorRef} role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {message}
-                {pendingPaymentUrl ? (
-                  <>
-                    {" "}
-                    <Link href={pendingPaymentUrl} className="font-bold underline">
-                      View order status
-                    </Link>
-                  </>
-                ) : null}
-              </p>
-            ) : null}
-          </div>
+              <OrderSummary
+                items={cart.items}
+                packingNote={packingNote}
+                onPackingNote={(value) => {
+                  setPackingNote(value)
+                  window.sessionStorage.setItem(packingNoteKey, value)
+                }}
+              />
+              <ContactFields name={name} phone={phone} onName={setName} onPhone={setPhone} />
+              <DeliverToFields
+                copy={copy}
+                pinLabel={copy.text["home.pinLabel"]}
+                localityLabel={copy.text["home.pinChoose"]}
+                pin={pin}
+                deliveryMode={deliveryMode}
+                courierAvailable={courierAvailable}
+                locality={locality}
+                localities={localities}
+                loadingLocalities={loadingLocalities}
+                localityStatus={localityStatus}
+                streetAddress={streetAddress}
+                landmark={landmark}
+                city={city}
+                stateName={stateName}
+                onDeliveryMode={setDeliveryMode}
+                onPin={(value) => {
+                  pinEditedRef.current = true
+                  setPin(value)
+                  setLocalities([])
+                  setLocality("")
+                  setLocalityStatus("")
+                  const digits = value.replace(/\D/g, "")
+                  if (digits.length === 6) {
+                    void loadPinInfo(digits)
+                  } else {
+                    localityRequestIdRef.current += 1
+                    lastCheckedPinRef.current = ""
+                    setLoadingLocalities(false)
+                  }
+                }}
+                onPinBlur={() => {
+                  const digits = pin.replace(/\D/g, "")
+                  if (digits.length === 6 && digits !== lastCheckedPinRef.current && !loadingLocalities) {
+                    void loadPinInfo(digits)
+                  }
+                }}
+                onLocality={setLocality}
+                onStreetAddress={setStreetAddress}
+                onLandmark={setLandmark}
+                onCity={setCity}
+                onStateName={setStateName}
+              />
+              {!isCourier ? (
+                <SlotChips slots={slots} slotId={slotId} onSlot={setSlotId} />
+              ) : null}
+              <PaymentChoice
+                stepNumber={isCourier ? 3 : 4}
+                isCourier={isCourier}
+                onlinePaymentEnabled={onlinePaymentEnabled}
+                paymentMode={paymentMode}
+                onPaymentMode={setPaymentMode}
+                whatsappOrderHref={whatsappOrderHref}
+              />
+              {message ? (
+                <p ref={errorRef} role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {message}
+                  {pendingPaymentUrl ? (
+                    <>
+                      {" "}
+                      <Link href={pendingPaymentUrl} className="font-bold underline">
+                        View order status
+                      </Link>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+            </div>
 
-          <aside aria-label="Bill estimate" className="flex flex-col gap-4 rounded-2xl border-2 border-border bg-card p-4 lg:sticky lg:top-20 lg:p-5">
-            <BillEstimate
-              subtotal={subtotal}
-              freeAbovePaise={effectiveFreeAbovePaise}
-              deliveryChargePaise={effectiveDeliveryChargePaise}
-              delivery={delivery}
-              estimate={estimate}
-              slotName={selectedSlot?.name}
-            />
-            <PlaceOrderButton pending={pending} disabled={cannotPlace} className="hidden w-full lg:inline-flex" />
-          </aside>
+            <aside aria-label="Bill estimate" className="flex flex-col gap-4 rounded-2xl border-2 border-border bg-card p-4 lg:sticky lg:top-20 lg:p-5">
+              <BillEstimate
+                subtotal={subtotal}
+                freeAbovePaise={effectiveFreeAbovePaise}
+                deliveryChargePaise={effectiveDeliveryChargePaise}
+                delivery={delivery}
+                estimate={estimate}
+                deliveryMode={deliveryMode}
+                slotName={isCourier ? undefined : selectedSlot?.name}
+                courierEtaText={isCourier ? copy.courierEtaText : undefined}
+              />
+              <PlaceOrderButton pending={pending} disabled={cannotPlace} className="hidden w-full lg:inline-flex" />
+            </aside>
           </div>
 
           <PlaceOrderBar
@@ -493,40 +598,74 @@ function ContactFields({
 }
 
 function DeliverToFields({
+  copy,
   pinLabel,
   localityLabel,
   pin,
+  deliveryMode,
+  courierAvailable,
   locality,
   localities,
   loadingLocalities,
   localityStatus,
   streetAddress,
   landmark,
+  city,
+  stateName,
+  onDeliveryMode,
   onPin,
   onPinBlur,
   onLocality,
   onStreetAddress,
   onLandmark,
+  onCity,
+  onStateName,
 }: {
+  copy: StoreCopy
   pinLabel: string
   localityLabel: string
   pin: string
+  deliveryMode: DeliveryMode
+  courierAvailable: boolean
   locality: string
   localities: ServedLocality[]
   loadingLocalities: boolean
   localityStatus: string
   streetAddress: string
   landmark: string
+  city: string
+  stateName: string
+  onDeliveryMode: (mode: DeliveryMode) => void
   onPin: (value: string) => void
   onPinBlur: () => void
   onLocality: (value: string) => void
   onStreetAddress: (value: string) => void
   onLandmark: (value: string) => void
+  onCity: (value: string) => void
+  onStateName: (value: string) => void
 }) {
+  const showModeSelector = courierAvailable && localities.length > 0
+  const isCourier = deliveryMode === "courier"
+  const sampleLocal = localities[0]
+  const courierFeeLabel =
+    copy.courierChargePaise === 0
+      ? "Free"
+      : copy.courierFreeAbovePaise > 0
+        ? `${formatRupees(copy.courierChargePaise)} · Free above ${formatRupees(copy.courierFreeAbovePaise)}`
+        : formatRupees(copy.courierChargePaise)
+  const localFeeLabel = sampleLocal
+    ? sampleLocal.chargePaise === 0
+      ? "Free"
+      : sampleLocal.freeAbovePaise > 0
+        ? `${formatRupees(sampleLocal.chargePaise)} · Free above ${formatRupees(sampleLocal.freeAbovePaise)}`
+        : formatRupees(sampleLocal.chargePaise)
+    : "Zone delivery fee"
+
   return (
     <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
       <h2 className="font-heading text-base font-bold text-ink">2. Deliver to</h2>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[140px_1fr]">
+
+      <div className={isCourier ? "grid grid-cols-1 gap-3 sm:grid-cols-[160px_1fr]" : "grid grid-cols-1 gap-3 sm:grid-cols-[140px_1fr]"}>
         <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-pin">
           {pinLabel}
           <input
@@ -541,30 +680,79 @@ function DeliverToFields({
             className="min-h-11 rounded-xl border border-border bg-background px-3.5 text-sm font-bold text-ink tabular-nums"
           />
         </label>
-        <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-locality">
-          {localityLabel}
-          <select
-            id="checkout-locality"
-            required
-            disabled={loadingLocalities}
-            value={locality}
-            onChange={(event) => onLocality(event.target.value)}
-            className="min-h-11 rounded-xl border border-border bg-background px-3 text-sm font-medium text-ink disabled:opacity-60"
-          >
-            <option value="">{loadingLocalities ? "Checking localities…" : localityLabel}</option>
-            {localities.map((row) => <option key={row.locality} value={row.locality}>{row.locality}</option>)}
-          </select>
-        </label>
+
+        {!isCourier ? (
+          <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-locality">
+            {localityLabel}
+            <select
+              id="checkout-locality"
+              required
+              disabled={loadingLocalities}
+              value={locality}
+              onChange={(event) => onLocality(event.target.value)}
+              className="min-h-11 rounded-xl border border-border bg-background px-3 text-sm font-medium text-ink disabled:opacity-60"
+            >
+              <option value="">{loadingLocalities ? "Checking localities…" : localityLabel}</option>
+              {localities.map((row) => <option key={row.locality} value={row.locality}>{row.locality}</option>)}
+            </select>
+          </label>
+        ) : (
+          <div className="flex flex-col justify-center rounded-xl border border-border bg-background px-3.5 py-2 text-xs">
+            <span className="font-bold text-ink">All-India Courier</span>
+            <span className="mt-0.5 text-[11px] text-muted-foreground">
+              {courierFeeLabel}
+              {copy.courierEtaText ? ` · ${copy.courierEtaText}` : ""}
+            </span>
+          </div>
+        )}
       </div>
+
+      {showModeSelector ? (
+        <div role="radiogroup" aria-label="Delivery method" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={isCourier}
+            onClick={() => onDeliveryMode("courier")}
+            className={
+              isCourier
+                ? "flex min-h-11 flex-col items-start gap-1 rounded-xl border-2 border-ink bg-secondary p-3.5 text-left"
+                : "flex min-h-11 flex-col items-start gap-1 rounded-xl border-2 border-border bg-card p-3.5 text-left hover:border-ink"
+            }
+          >
+            <span className="text-xs font-bold text-ink">All-India Courier (Default)</span>
+            <span className="text-[11px] text-muted-foreground">{courierFeeLabel}</span>
+            <span className="text-[11px] text-muted-foreground">Prepaid online only</span>
+          </button>
+
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!isCourier}
+            onClick={() => onDeliveryMode("local")}
+            className={
+              !isCourier
+                ? "flex min-h-11 flex-col items-start gap-1 rounded-xl border-2 border-ink bg-secondary p-3.5 text-left"
+                : "flex min-h-11 flex-col items-start gap-1 rounded-xl border-2 border-border bg-card p-3.5 text-left hover:border-ink"
+            }
+          >
+            <span className="text-xs font-bold text-ink">Local Direct Delivery (Kanyakumari)</span>
+            <span className="text-[11px] text-muted-foreground">{localFeeLabel}</span>
+            <span className="text-[11px] text-muted-foreground">Pick locality &amp; slot · Online or COD</span>
+          </button>
+        </div>
+      ) : null}
+
       {loadingLocalities ? (
         <p role="status" className="text-xs font-medium text-muted-foreground">
-          Checking served localities for this PIN…
+          Checking delivery options for this PIN…
         </p>
       ) : localityStatus ? (
         <p role="status" className="rounded-xl bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
           {localityStatus}
         </p>
       ) : null}
+
       <div className="grid grid-cols-1 gap-3">
         <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-street">
           Street address
@@ -589,7 +777,39 @@ function DeliverToFields({
           />
         </label>
       </div>
-      <p className="text-[11px] text-muted-foreground">Delivery is confirmed only after you choose a served locality for this PIN.</p>
+
+      {isCourier ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-city">
+            City
+            <input
+              id="checkout-city"
+              required
+              autoComplete="address-level2"
+              placeholder="e.g. Chennai"
+              value={city}
+              onChange={(event) => onCity(event.target.value)}
+              className="min-h-11 rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-ink"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-bold text-ink" htmlFor="checkout-state">
+            State
+            <input
+              id="checkout-state"
+              required
+              autoComplete="address-level1"
+              placeholder="e.g. Tamil Nadu"
+              value={stateName}
+              onChange={(event) => onStateName(event.target.value)}
+              className="min-h-11 rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-ink"
+            />
+          </label>
+        </div>
+      ) : (
+        <p className="text-[11px] text-muted-foreground">
+          Delivery is confirmed only after you choose a served locality for this PIN.
+        </p>
+      )}
     </section>
   )
 }
@@ -635,18 +855,71 @@ function SlotChips({
 }
 
 function PaymentChoice({
+  stepNumber,
+  isCourier,
   onlinePaymentEnabled,
   paymentMode,
   onPaymentMode,
+  whatsappOrderHref,
 }: {
+  stepNumber: number
+  isCourier: boolean
   onlinePaymentEnabled: boolean
   paymentMode: PaymentMode
   onPaymentMode: (mode: PaymentMode) => void
+  whatsappOrderHref: string | null
 }) {
+  if (isCourier) {
+    return (
+      <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
+        <h2 className="font-heading text-base font-bold text-ink">{stepNumber}. Payment</h2>
+        {onlinePaymentEnabled ? (
+          <div role="radiogroup" aria-label="Payment method">
+            <div
+              role="radio"
+              aria-checked="true"
+              className="flex min-h-11 items-center justify-between gap-3 rounded-xl border-2 border-ink bg-secondary p-3.5"
+            >
+              <span>
+                <span className="block text-xs font-bold text-ink">UPI / Cards / Netbanking (Razorpay)</span>
+                <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                  Prepaid online payment required for All-India Courier orders
+                </span>
+              </span>
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-ink" aria-hidden="true">
+                <span className="size-2.5 rounded-full bg-ink" />
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2.5 rounded-xl border border-turmeric/60 bg-secondary p-3.5 text-xs text-ink">
+            <p className="font-bold">Online payment is temporarily unavailable</p>
+            <p className="leading-relaxed text-muted-foreground">
+              All-India Courier orders require prepaid online payment, which is currently turned off.
+              Please message us on WhatsApp to place your courier order directly.
+            </p>
+            {whatsappOrderHref ? (
+              <div>
+                <a
+                  href={whatsappOrderHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-whatsapp px-4 text-xs font-bold text-ink"
+                >
+                  Order on WhatsApp
+                </a>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </section>
+    )
+  }
+
   if (!onlinePaymentEnabled) {
     return (
       <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
-        <h2 className="font-heading text-base font-bold text-ink">4. Payment</h2>
+        <h2 className="font-heading text-base font-bold text-ink">{stepNumber}. Payment</h2>
         <div role="radiogroup" aria-label="Payment method">
           <div
             role="radio"
@@ -681,7 +954,7 @@ function PaymentChoice({
 
   return (
     <section className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-4">
-      <h2 className="font-heading text-base font-bold text-ink">4. Payment</h2>
+      <h2 className="font-heading text-base font-bold text-ink">{stepNumber}. Payment</h2>
       <div role="radiogroup" aria-label="Payment method" className="flex flex-col gap-2.5">
         {options.map((option) => {
           const checked = paymentMode === option.value
@@ -726,18 +999,28 @@ function BillEstimate({
   deliveryChargePaise,
   delivery,
   estimate,
+  deliveryMode,
   slotName,
+  courierEtaText,
 }: {
   subtotal: number
   freeAbovePaise: number
   deliveryChargePaise: number | null
   delivery: number | null
   estimate: number
+  deliveryMode: DeliveryMode
   slotName?: string
+  courierEtaText?: string
 }) {
   return (
     <div className="flex flex-col gap-2 text-xs">
       <h2 className="font-heading text-base font-bold text-ink">Bill estimate</h2>
+      <div className="flex justify-between gap-3 text-muted-foreground">
+        <span>Delivery mode</span>
+        <span className="font-semibold text-ink">
+          {deliveryMode === "courier" ? "All-India Courier" : "Local Direct Delivery"}
+        </span>
+      </div>
       {slotName ? (
         <div className="flex justify-between gap-3 text-muted-foreground">
           <span>Delivery slot</span>
@@ -769,6 +1052,9 @@ function BillEstimate({
         <span>Total estimate</span>
         <span className="tabular-nums">{formatRupees(estimate)}</span>
       </div>
+      {courierEtaText ? (
+        <p className="text-[11px] text-muted-foreground">{courierEtaText}</p>
+      ) : null}
       <p className="text-[11px] text-muted-foreground">
         {deliveryChargePaise == null
           ? "Checkout adds the delivery charge for your locality. The shop confirms the payable total."

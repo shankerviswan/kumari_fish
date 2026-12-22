@@ -630,6 +630,14 @@ export function SettingsOpsView({
   const [whatsappE164, setWhatsappE164] = useState(shop.whatsappE164)
   const [fssai, setFssai] = useState(shop.fssai)
   const [onlinePaymentsEnabled, setOnlinePaymentsEnabled] = useState(shop.onlinePaymentsEnabled)
+  const [courierEnabled, setCourierEnabled] = useState(shop.courierEnabled)
+  const [courierChargeRupees, setCourierChargeRupees] = useState(() =>
+    paiseToRupeesInput(shop.courierChargePaise),
+  )
+  const [courierFreeAboveRupees, setCourierFreeAboveRupees] = useState(() =>
+    paiseToRupeesInput(shop.courierFreeAbovePaise),
+  )
+  const [courierEtaText, setCourierEtaText] = useState(shop.courierEtaText)
   const [savingShop, setSavingShop] = useState(false)
 
   const [slotName, setSlotName] = useState("")
@@ -651,6 +659,10 @@ export function SettingsOpsView({
     setWhatsappE164(shop.whatsappE164)
     setFssai(shop.fssai)
     setOnlinePaymentsEnabled(shop.onlinePaymentsEnabled)
+    setCourierEnabled(shop.courierEnabled)
+    setCourierChargeRupees(paiseToRupeesInput(shop.courierChargePaise))
+    setCourierFreeAboveRupees(paiseToRupeesInput(shop.courierFreeAbovePaise))
+    setCourierEtaText(shop.courierEtaText)
   }, [shop])
 
   const openSlots = useMemo(() => slots.filter((slot) => slot.active), [slots])
@@ -662,6 +674,16 @@ export function SettingsOpsView({
 
   async function handleSaveShop(event: React.FormEvent) {
     event.preventDefault()
+    const courierChargePaise = rupeesInputToPaise(courierChargeRupees)
+    const courierFreeAbovePaise = rupeesInputToPaise(courierFreeAboveRupees)
+    if (courierChargePaise === null || courierFreeAbovePaise === null) {
+      setShopBanner({
+        tone: "error",
+        message:
+          "Enter valid non-negative rupee amounts for courier charge and free-delivery threshold.",
+      })
+      return
+    }
     setSavingShop(true)
     try {
       await postSettingsAction({
@@ -673,10 +695,14 @@ export function SettingsOpsView({
         whatsappE164,
         fssai,
         onlinePaymentsEnabled,
+        courierEnabled,
+        courierChargePaise,
+        courierFreeAbovePaise,
+        courierEtaText,
       })
       setShopBanner({
         tone: "success",
-        message: "Saved shop details. Storefront headers, footer, and WhatsApp links are updated.",
+        message: "Saved shop details. Storefront headers, footer, courier rates, and WhatsApp links are updated.",
       })
       handleRefresh()
     } catch (error) {
@@ -1181,6 +1207,81 @@ export function SettingsOpsView({
                   />
                   <span>{onlinePaymentsEnabled ? "Enabled" : "Disabled"}</span>
                 </button>
+              </div>
+
+              {/* All-India Courier Delivery settings */}
+              <div className="space-y-4 rounded-xl border border-border bg-background/60 p-4 md:col-span-2">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <span className="text-xs font-bold text-ink">All-India Courier Delivery</span>
+                    <p className="text-xs text-muted-foreground">
+                      Default delivery mode for any valid 6-digit Indian PIN code (prepaid online
+                      only). Local Kanyakumari zones remain available as an optional choice.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={courierEnabled}
+                    onClick={() => setCourierEnabled((prev) => !prev)}
+                    className={
+                      courierEnabled
+                        ? "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-ink bg-secondary px-3.5 text-xs font-bold text-ink transition-colors"
+                        : "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-xs font-bold text-muted-foreground transition-colors hover:border-ink"
+                    }
+                  >
+                    <span
+                      className={
+                        courierEnabled
+                          ? "size-2.5 rounded-full bg-whatsapp"
+                          : "size-2.5 rounded-full bg-muted-foreground/40"
+                      }
+                      aria-hidden="true"
+                    />
+                    <span>{courierEnabled ? "Enabled" : "Disabled"}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-bold text-ink">Courier charge (₹)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      inputMode="decimal"
+                      required
+                      value={courierChargeRupees}
+                      onChange={(e) => setCourierChargeRupees(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-ink"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="text-xs font-bold text-ink">Free courier above (₹)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      inputMode="decimal"
+                      required
+                      value={courierFreeAboveRupees}
+                      onChange={(e) => setCourierFreeAboveRupees(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-ink"
+                    />
+                  </label>
+
+                  <label className="block sm:col-span-2">
+                    <span className="text-xs font-bold text-ink">Courier dispatch &amp; ETA note</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. Orders before 2 PM dispatch same day · 3–5 working days"
+                      value={courierEtaText}
+                      onChange={(e) => setCourierEtaText(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink outline-none focus:border-ink"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
 

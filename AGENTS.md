@@ -23,9 +23,9 @@ Guidance for later storefront work. Keep changes small and easy to follow.
 - Catalogue, pricing, inventory, delivery, payment, and order behaviour stay unchanged while a screen is restyled.
 - Shop name, address, phone, hours, FSSAI, delivery charge, and the free-delivery amount come from settings or zone data.
 - Launch pages stay in English. Do not add the language switch back.
-- Confirm delivery only after the customer chooses a served locality for the PIN.
+- For direct local delivery, confirm delivery only after the customer chooses a served locality for the PIN.
 - Do not change the database for a visual pass.
-- Release 1 delivery stays local named zones. Do not expand the PIN list to fake India-wide coverage. Courier / rest-of-India is a later release.
+- Delivery supports two modes: All-India courier by default (any valid 6-digit Indian PIN, prepaid online only, flat charge with free-above threshold from settings) and optional direct local delivery for configured Kanyakumari zone PINs (slot required, online or COD).
 - Checkout and the server remain the authority for payable totals. Any prices kept on cart lines are for display and free-delivery progress only.
 
 ## Code style

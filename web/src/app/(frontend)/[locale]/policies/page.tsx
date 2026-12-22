@@ -53,12 +53,12 @@ export default async function PoliciesPage({ params }: { params: Promise<{ local
       q: "Which areas do you deliver to?",
       a:
         servedLocalities.length > 0
-          ? `We run our own local delivery across selected Kanyakumari areas including ${servedLocalities.join(", ")}. Enter your 6-digit PIN and choose your locality in the header to confirm delivery before checkout.`
-          : "We run our own local delivery across selected Kanyakumari areas. Enter your 6-digit PIN and choose your locality in the header to confirm delivery before checkout.",
+          ? `We ship across India by courier to any valid 6-digit Indian PIN code. We also offer optional local direct delivery across selected Kanyakumari areas including ${servedLocalities.join(", ")}. Enter your 6-digit PIN in the header or at checkout to see your options.`
+          : "We ship across India by courier to any valid 6-digit Indian PIN code, and also offer optional local direct delivery in configured Kanyakumari zones. Enter your 6-digit PIN in the header or at checkout to see your options.",
     },
     {
       q: "What payment methods are accepted?",
-      a: "We accept Cash on Delivery across our local delivery zones, and online UPI, card, or netbanking payments when enabled at checkout. Your final payable total is always confirmed by the server at checkout.",
+      a: "All-India Courier orders require prepaid online payment (UPI, cards, or netbanking via Razorpay). Optional Kanyakumari Local Direct Delivery orders support both online payment and Cash on Delivery (COD). Your final payable total is always confirmed by the server at checkout.",
     },
   ]
 
@@ -144,26 +144,52 @@ export default async function PoliciesPage({ params }: { params: Promise<{ local
               </span>
               <h2 className="mt-0.5 font-heading text-xl font-bold text-ink">Delivery Policy</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Packed fresh to order at our Kanyakumari shop and delivered by our local team.
+                Packed fresh to order at our Kanyakumari shop with All-India Courier delivery by default and optional local direct delivery in Kanyakumari.
               </p>
             </div>
             <ul className="flex flex-col gap-2.5 border-t border-border pt-3 text-sm leading-relaxed text-ink">
               <li className="flex items-start gap-2.5">
                 <span className="mt-2 size-1.5 shrink-0 rounded-full bg-turmeric" aria-hidden="true" />
                 <span>
-                  We deliver to owner-managed local Kanyakumari zones. Enter your 6-digit PIN and choose your served
-                  locality to confirm delivery before placing an order.
+                  <strong>All-India Courier (Default):</strong> Available for any valid 6-digit Indian PIN code (prepaid online payment only).{" "}
+                  {copy.courierFreeAbovePaise > 0 ? (
+                    <>
+                      Free courier delivery on orders above{" "}
+                      <strong className="tabular-nums">{formatRupees(copy.courierFreeAbovePaise)}</strong>
+                      {copy.courierChargePaise > 0 ? (
+                        <>
+                          ; flat courier fee of{" "}
+                          <strong className="tabular-nums">{formatRupees(copy.courierChargePaise)}</strong> below that amount.
+                        </>
+                      ) : (
+                        "."
+                      )}
+                    </>
+                  ) : copy.courierChargePaise > 0 ? (
+                    <>
+                      Flat courier fee of <strong className="tabular-nums">{formatRupees(copy.courierChargePaise)}</strong>.
+                    </>
+                  ) : (
+                    "Free courier delivery."
+                  )}
+                  {copy.courierEtaText ? <> {copy.courierEtaText}.</> : null}
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-turmeric" aria-hidden="true" />
+                <span>
+                  <strong>Optional Kanyakumari Local Direct Delivery:</strong> Available for configured Kanyakumari zones. Enter your 6-digit PIN, choose your served locality, and pick an open delivery slot at checkout. Both online payment and Cash on Delivery (COD) are supported.
                 </span>
               </li>
               {freeAbovePaise > 0 ? (
                 <li className="flex items-start gap-2.5">
                   <span className="mt-2 size-1.5 shrink-0 rounded-full bg-turmeric" aria-hidden="true" />
                   <span>
-                    Free local delivery on orders above{" "}
+                    Local direct delivery is free on orders above{" "}
                     <strong className="tabular-nums">{formatRupees(freeAbovePaise)}</strong>
                     {chargePaise > 0 ? (
                       <>
-                        ; standard delivery fee of{" "}
+                        ; standard zone fee of{" "}
                         <strong className="tabular-nums">{formatRupees(chargePaise)}</strong> below that amount.
                       </>
                     ) : (
@@ -172,17 +198,10 @@ export default async function PoliciesPage({ params }: { params: Promise<{ local
                   </span>
                 </li>
               ) : null}
-              <li className="flex items-start gap-2.5">
-                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-turmeric" aria-hidden="true" />
-                <span>
-                  Choose an available delivery slot at checkout. Orders are packed for your selected slot subject to
-                  daily slot cutoffs.
-                </span>
-              </li>
               {servedLocalities.length > 0 ? (
                 <li className="flex items-start gap-2.5">
                   <span className="mt-2 size-1.5 shrink-0 rounded-full bg-turmeric" aria-hidden="true" />
-                  <span>Currently served localities include: {servedLocalities.join(", ")}.</span>
+                  <span>Currently served local direct delivery areas include: {servedLocalities.join(", ")}.</span>
                 </li>
               ) : null}
             </ul>
@@ -200,29 +219,26 @@ export default async function PoliciesPage({ params }: { params: Promise<{ local
                 Freshness, Returns &amp; Refund Policy
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Hygienic double-vacuum sealed dry fish and leak-proof small-batch oorugai jars.
+                Hygienic double-vacuum sealed dry fish and leak-proof small-batch oorugai jars packed for both local runs and All-India courier transit.
               </p>
             </div>
             <ul className="flex flex-col gap-2.5 border-t border-border pt-3 text-sm leading-relaxed text-ink">
               <li className="flex items-start gap-2.5">
                 <span className="mt-2 size-1.5 shrink-0 rounded-full bg-turmeric" aria-hidden="true" />
                 <span>
-                  All karuvadu packs are double-vacuum sealed to lock in freshness and keep odour contained during
-                  transit.
+                  All karuvadu packs are double-vacuum sealed and oorugai jars are cushioned and leak-sealed to lock in freshness and contain odour during courier and local transit.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="mt-2 size-1.5 shrink-0 rounded-full bg-turmeric" aria-hidden="true" />
                 <span>
-                  If any pouch or jar arrives damaged, unsealed, or with the wrong item, message us on WhatsApp with a
-                  photo within 24 hours of delivery.
+                  If any pouch or jar arrives damaged in transit, unsealed, or with the wrong item, message us on WhatsApp with a photo within 24 hours of delivery.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="mt-2 size-1.5 shrink-0 rounded-full bg-turmeric" aria-hidden="true" />
                 <span>
-                  Verified issues are resolved with a prompt replacement on the next delivery run or a full refund for
-                  the affected item.
+                  Verified issues are resolved with a prompt replacement (via courier or our next local delivery run) or a full refund for the affected item.
                 </span>
               </li>
             </ul>
@@ -345,7 +361,8 @@ export default async function PoliciesPage({ params }: { params: Promise<{ local
               <li className="flex items-start gap-2.5">
                 <span className="mt-2 size-1.5 shrink-0 rounded-full bg-turmeric" aria-hidden="true" />
                 <span>
-                  Delivery is available only to served localities confirmed by PIN and locality selection at checkout.
+                  All-India Courier orders require a valid 6-digit Indian PIN and prepaid online payment. Local direct
+                  delivery is available only to served localities confirmed by PIN and locality selection at checkout.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">

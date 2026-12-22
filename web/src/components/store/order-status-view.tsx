@@ -240,7 +240,14 @@ function OrderStatusHero({
           )}
         </span>
         <div>
-          <span className="mb-2 inline-block rounded-full bg-turmeric px-3 py-0.5 text-xs font-bold text-ink tabular-nums">Order #{order.orderId}</span>
+          <div className="mb-2 flex flex-wrap items-center justify-center gap-2 lg:justify-start">
+            <span className="inline-block rounded-full bg-turmeric px-3 py-0.5 text-xs font-bold text-ink tabular-nums">
+              Order #{order.orderId}
+            </span>
+            <span className="inline-block rounded-full border border-ink/25 bg-secondary px-3 py-0.5 text-xs font-bold text-ink">
+              {order.deliveryMode === "courier" ? "All-India Courier" : "Local Direct Delivery"}
+            </span>
+          </div>
           <h1 className="font-heading text-2xl font-bold text-ink lg:text-3xl">{title}</h1>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{detail}</p>
           {pending ? (
@@ -305,10 +312,21 @@ function CheckIcon() {
 
 function OrderDetails({ order }: { order: OrderStatusPayload }) {
   const pay = `${paymentLabel(order.channel, order.paymentStatus)} · ${formatRupees(order.totalPaise)}`
-  const area = [order.deliveryLocality, order.deliveryPin].filter(Boolean).join(" · ")
+  const isCourier = order.deliveryMode === "courier"
+  const cityState = [order.deliveryCity, order.deliveryState].filter(Boolean).join(", ")
+  const area = isCourier
+    ? [cityState, order.deliveryPin].filter(Boolean).join(" · ")
+    : [order.deliveryLocality, order.deliveryPin].filter(Boolean).join(" · ")
+  const hasTracking = Boolean(order.trackingPartner || order.trackingNumber)
+
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-xs lg:p-6 lg:text-sm">
-      <h2 className="font-heading text-base font-bold text-ink lg:text-lg">Delivery and payment</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-heading text-base font-bold text-ink lg:text-lg">Delivery and payment</h2>
+        <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-bold text-ink">
+          {isCourier ? "All-India Courier" : "Local Direct Delivery"}
+        </span>
+      </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-border bg-background p-3 lg:p-4">
           <p className="text-[11px] font-semibold text-muted-foreground lg:text-xs">Delivering to</p>
@@ -319,10 +337,29 @@ function OrderDetails({ order }: { order: OrderStatusPayload }) {
           {area ? <p className="mt-0.5 text-muted-foreground tabular-nums">{area}</p> : null}
         </div>
         <div className="rounded-xl border border-border bg-background p-3 lg:p-4">
-          <p className="text-[11px] font-semibold text-muted-foreground lg:text-xs">Slot and payment</p>
+          <p className="text-[11px] font-semibold text-muted-foreground lg:text-xs">
+            {order.slotName ? "Slot and payment" : "Payment"}
+          </p>
           {order.slotName ? <p className="mt-0.5 font-bold text-ink tabular-nums">{order.slotName}</p> : null}
           <p className="mt-0.5 text-muted-foreground tabular-nums">{pay}</p>
         </div>
+        {hasTracking ? (
+          <div className="rounded-xl border border-ink/25 bg-secondary p-3 sm:col-span-2 lg:p-4">
+            <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase lg:text-xs">
+              Courier Tracking
+            </p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-ink">
+              {order.trackingPartner ? (
+                <p className="font-bold">{order.trackingPartner}</p>
+              ) : null}
+              {order.trackingNumber ? (
+                <p className="font-mono text-xs font-semibold tabular-nums lg:text-sm">
+                  {order.trackingNumber}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
         {order.packingNote ? (
           <div className="rounded-xl border border-border bg-background p-3 sm:col-span-2 lg:p-4">
             <p className="text-[11px] font-semibold text-muted-foreground lg:text-xs">Packing note</p>
