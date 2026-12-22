@@ -10,7 +10,7 @@ When design is approved and the technical PoC has succeeded, give the coding age
 4. **Architecture Notes** — `docs/ARCHITECTURE.md`
 5. Approved design screenshots + prototype link
 6. Product data + photos (when ready)
-7. Technical PoC results against the checks in `docs/POC_PLAN.md` — current run is [poc/RESULTS.md](../poc/RESULTS.md). Twelve checks passed. The Razorpay check is still blocked, so this package is not ready for production coding.
+7. Technical PoC results against the checks in `docs/POC_PLAN.md` — current run is [poc/RESULTS.md](../poc/RESULTS.md). Twelve checks passed. The Razorpay check is still blocked on test credentials. Development can continue while public ordering stays disabled.
 8. List of any still-open business decisions
 
 ## Instructions for the Coding Agent
@@ -28,14 +28,14 @@ Never trust prices, discounts or stock values sent by the browser.
 
 ## Recommended Development Order
 
-1. Language setup in the foundation: one screen set, translation tables per language (English + Tamil now; Malayalam or Tanglish later as data), per-language product text in admin, English fallback
+1. Language setup in the foundation: one shared screen set with translation tables and English fallback. Launch in English only. Preserve existing Tamil data and defer the public Tamil route and language switch.
 2. Data model + inventory movements + basic product/combo CRUD
 3. Server-side pricing + delivery charge calculation
 4. Guest checkout + stock reservation
 5. Razorpay integration (signature + webhooks) including edge cases
-6. COD flow + owner confirmation
+6. Prepaid guest checkout with full delivery address, server quote, retry-safe placement, and verified capture. Keep COD disabled.
 7. Order status page (secure token)
-8. Essential admin screens
+8. Essential admin screens with a To pack queue, delivery actions, and payment review. Reconcile dashboard refunds. Defer email and automated WhatsApp alerts.
 9. Acceptance tests from the plan
 
 ## Definition of Done for Release 1

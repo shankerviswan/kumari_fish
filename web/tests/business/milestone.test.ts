@@ -12,6 +12,7 @@ import { checkout } from "../../src/server/checkout";
 import { applyInventory, writeAudit } from "../../src/server/inventory";
 import { releaseExpiredCodHolds, releaseExpiredOnlineHolds } from "../../src/server/jobs";
 import { productName, screenText } from "../../src/server/i18n";
+import { readOrderByToken } from "../../src/server/orderLink";
 import { attachGatewayOrder, handleWebhook } from "../../src/server/payments";
 import { webhookSignature } from "../../src/server/razorpay";
 import { transitionOrder } from "../../src/server/transitions";
@@ -390,6 +391,24 @@ test("last unit race", { timeout: 120_000 }, async () => {
   }
 });
 
+test("checkout requires street address and saves delivery details", async () => {
+  const ids = await resetAndSeed();
+  await assert.rejects(
+    () => checkout(guest(ids, { phone: "9000000021", streetAddress: "   " })),
+    (error: unknown) => error instanceof DomainError && error.code === "ADDRESS",
+  );
+  const created = await checkout(guest(ids, {
+    phone: "9000000022",
+    streetAddress: " 24 Beach Road, Kottar ",
+    landmark: " Near Kottar Church ",
+  }));
+  const loaded = await readOrderByToken(created.token);
+  assert.equal(loaded.deliveryPin, "629001");
+  assert.equal(loaded.deliveryLocality, "Nagercoil");
+  assert.equal(loaded.streetAddress, "24 Beach Road, Kottar");
+  assert.equal(loaded.landmark, "Near Kottar Church");
+});
+
 async function ownerHeaders(): Promise<Record<string, string>> {
   payloadApp ??= await getPayload({ config });
   const email = "owner@kumari.test";
@@ -418,6 +437,7 @@ function guest(ids: Awaited<ReturnType<typeof resetAndSeed>>, over: Record<strin
     customerName: "Guest",
     locality: "Nagercoil",
     pin: "629001",
+    streetAddress: "24 Beach Road, Kottar",
     slotId: ids.slot,
     channel: "cod" as const,
     ...over,

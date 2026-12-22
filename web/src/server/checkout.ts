@@ -10,13 +10,21 @@ export type CartLine =
   | { kind: "variant"; variantId: number; quantity: number }
   | { kind: "combo"; comboId: number; quantity: number };
 
+export type DeliveryMode = "local" | "courier";
+
 export type CheckoutInput = {
   lines: CartLine[];
   phone: string;
   customerName: string;
-  locality: string;
+  deliveryMode?: DeliveryMode;
+  locality?: string;
+  city?: string;
+  state?: string;
   pin: string;
-  slotId: number;
+  streetAddress: string;
+  landmark?: string;
+  packingNote?: string;
+  slotId?: number;
   couponCode?: string;
   channel: "online" | "cod";
   clientTotalPaise?: number;
@@ -55,6 +63,15 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
       throw new DomainError("CART", "Quantity must be a positive whole number.");
     }
   }
+  const deliveryMode: DeliveryMode = input.deliveryMode ?? "local";
+  const pin = input.pin.trim();
+  const streetAddress = input.streetAddress.trim();
+  if (!streetAddress) {
+    throw new DomainError("ADDRESS", "Enter your street address for delivery.");
+  }
+  const landmark = input.landmark?.trim() || null;
+  const rawPackingNote = input.packingNote?.trim() ?? "";
+  const packingNote = rawPackingNote ? rawPackingNote.slice(0, 300) : null;
 
   const settings = await client.query<{
     online_hold_minutes: number;
@@ -62,25 +79,68 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
     discount_cap_paise: number;
     open_order_link_days: number;
     online_payments_enabled: boolean;
+    courier_enabled: boolean;
+    courier_charge_paise: number;
+    courier_free_above_paise: number;
   }>(
-    `SELECT online_hold_minutes, cod_hold_minutes, discount_cap_paise, open_order_link_days, online_payments_enabled
+    `SELECT online_hold_minutes, cod_hold_minutes, discount_cap_paise, open_order_link_days,
+            online_payments_enabled, courier_enabled, courier_charge_paise, courier_free_above_paise
      FROM settings WHERE id = 1`,
   );
   const config = settings.rows[0];
   if (!config) throw new DomainError("SETTINGS", "Store settings are missing.");
-  if (input.channel === "online" && !config.online_payments_enabled) {
-    throw new DomainError("PAYMENTS", "Online payments are disabled.");
-  }
 
-  const zone = await client.query<{ id: number; charge_paise: number; free_above_paise: number }>(
-    `SELECT z.id, z.charge_paise, z.free_above_paise
-     FROM localities l
-     JOIN zones z ON z.id = l.zone_id
-     WHERE lower(l.locality) = lower($1) AND l.pin = $2`,
-    [input.locality.trim(), input.pin.trim()],
-  );
-  if (!zone.rows[0]) {
-    throw new DomainError("ZONE", "We don't deliver here yet.");
+  let zoneId: number | null = null;
+  let deliveryLocality: string | null = null;
+  let deliveryCity: string | null = null;
+  let deliveryState: string | null = null;
+  let deliveryPricing: { chargePaise: number; freeAbovePaise: number };
+
+  if (deliveryMode === "courier") {
+    if (!config.courier_enabled) {
+      throw new DomainError("ZONE", "Courier delivery is currently unavailable.");
+    }
+    if (input.channel !== "online") {
+      throw new DomainError("PAYMENT", "Courier orders require online prepaid payment.");
+    }
+    if (!config.online_payments_enabled) {
+      throw new DomainError("PAYMENTS", "Online payments are disabled.");
+    }
+    if (!/^[1-9][0-9]{5}$/.test(pin)) {
+      throw new DomainError("ZONE", "Enter a valid 6-digit Indian PIN code.");
+    }
+    const city = input.city?.trim() ?? "";
+    const state = input.state?.trim() ?? "";
+    if (!city || !state) {
+      throw new DomainError("ADDRESS", "Enter your city and state for courier delivery.");
+    }
+    deliveryCity = city;
+    deliveryState = state;
+    deliveryPricing = {
+      chargePaise: config.courier_charge_paise,
+      freeAbovePaise: config.courier_free_above_paise,
+    };
+  } else {
+    if (input.channel === "online" && !config.online_payments_enabled) {
+      throw new DomainError("PAYMENTS", "Online payments are disabled.");
+    }
+    const locality = input.locality?.trim() ?? "";
+    const zone = await client.query<{ id: number; charge_paise: number; free_above_paise: number }>(
+      `SELECT z.id, z.charge_paise, z.free_above_paise
+       FROM localities l
+       JOIN zones z ON z.id = l.zone_id
+       WHERE lower(l.locality) = lower($1) AND l.pin = $2`,
+      [locality, pin],
+    );
+    if (!zone.rows[0]) {
+      throw new DomainError("ZONE", "We don't deliver here yet.");
+    }
+    zoneId = zone.rows[0].id;
+    deliveryLocality = locality;
+    deliveryPricing = {
+      chargePaise: zone.rows[0].charge_paise,
+      freeAbovePaise: zone.rows[0].free_above_paise,
+    };
   }
 
   const draft = await loadLines(client, input.lines);
@@ -92,7 +152,13 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
   }
 
   const coupon = input.couponCode ? await lockCoupon(client, input.couponCode, now) : null;
-  const slot = await lockSlot(client, input.slotId, now);
+  let slot: { id: number; capacity: number; cutoff_at: Date } | null = null;
+  if (deliveryMode === "local") {
+    if (!input.slotId || !Number.isInteger(input.slotId)) {
+      throw new DomainError("SLOT", "Choose a delivery slot.");
+    }
+    slot = await lockSlot(client, input.slotId, now);
+  }
   await lockVariants(client, [...draftDemand.keys()]);
   const priced = await loadLines(client, input.lines);
   const demand = new Map<number, number>();
@@ -122,7 +188,7 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
           }
         : null,
       discountCapPaise: config.discount_cap_paise,
-      zone: { chargePaise: zone.rows[0].charge_paise, freeAbovePaise: zone.rows[0].free_above_paise },
+      zone: deliveryPricing,
     });
   } catch (error) {
     if (error instanceof Error && error.message === "COUPON_MIN") {
@@ -148,9 +214,11 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
     throw new DomainError("TOTAL", "The total changed. Refresh and try again.");
   }
 
-  const activeInSlot = await countSlotOrders(client, slot.id);
-  if (activeInSlot >= slot.capacity) {
-    throw new DomainError("SLOT", "This delivery slot is full.");
+  if (slot) {
+    const activeInSlot = await countSlotOrders(client, slot.id);
+    if (activeInSlot >= slot.capacity) {
+      throw new DomainError("SLOT", "This delivery slot is full.");
+    }
   }
 
   const returning = await isReturningCustomer(client, input.phone);
@@ -160,17 +228,28 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
   const holdKind = input.channel === "online" ? "online" : codReturning ? "none" : "cod";
   const holdMinutes = input.channel === "online" ? config.online_hold_minutes : config.cod_hold_minutes;
   const requestedHold = new Date(now.getTime() + holdMinutes * 60_000);
-  const holdUntil = holdKind === "none" ? null : requestedHold < slot.cutoff_at ? requestedHold : slot.cutoff_at;
+  const holdUntil =
+    holdKind === "none"
+      ? null
+      : slot
+        ? requestedHold < slot.cutoff_at
+          ? requestedHold
+          : slot.cutoff_at
+        : requestedHold;
 
   const inserted = await client.query<{ id: number }>(
     `INSERT INTO orders (
       status, payment_status, channel, customer_name, phone, slot_id, coupon_id, zone_id,
+      delivery_mode, delivery_pin, delivery_locality, delivery_city, delivery_state,
+      street_address, landmark, packing_note,
       items_paise, discount_paise, delivery_paise, tax_paise, total_paise,
       hold_kind, hold_until
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8,
       $9, $10, $11, $12, $13,
-      $14, $15
+      $14, $15, $16,
+      $17, $18, $19, $20, $21,
+      $22, $23
     ) RETURNING id`,
     [
       status,
@@ -178,9 +257,17 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
       input.channel,
       input.customerName,
       input.phone,
-      slot.id,
+      slot?.id ?? null,
       coupon?.id ?? null,
-      zone.rows[0].id,
+      zoneId,
+      deliveryMode,
+      pin,
+      deliveryLocality,
+      deliveryCity,
+      deliveryState,
+      streetAddress,
+      landmark,
+      packingNote,
       quote.itemsPaise,
       quote.discountPaise,
       quote.deliveryPaise,
@@ -201,9 +288,9 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
   for (const line of quote.lines) {
     const lineRow = await client.query<{ id: number }>(
       `INSERT INTO order_lines (
-        order_id, line_kind, variant_id, combo_id, name_en, name_ta,
+        order_id, line_kind, variant_id, combo_id, name_en, name_ta, size_label,
         unit_price_paise, quantity, discount_paise, tax_paise, tax_rate_bps
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       RETURNING id`,
       [
         orderId,
@@ -212,6 +299,7 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
         line.comboId,
         line.nameEn,
         line.nameTa,
+        line.sizeLabel ?? null,
         line.unitPricePaise,
         line.quantity,
         line.discountPaise,
@@ -299,6 +387,7 @@ async function loadLines(client: pg.PoolClient, lines: CartLine[]): Promise<Pric
         kind: "variant",
         nameEn: `${variant.name_en} ${variant.size_label}`,
         nameTa: variant.name_ta ? `${variant.name_ta} ${variant.size_label}` : null,
+        sizeLabel: variant.size_label,
         unitPricePaise: variant.price_paise,
         quantity: line.quantity,
         taxRateBps: variant.tax_rate_bps,
@@ -335,6 +424,7 @@ async function loadLines(client: pg.PoolClient, lines: CartLine[]): Promise<Pric
         kind: "combo",
         nameEn: comboRow.name_en,
         nameTa: comboRow.name_ta,
+        sizeLabel: null,
         unitPricePaise: comboRow.price_paise,
         quantity: line.quantity,
         taxRateBps: comboRow.tax_rate_bps,
@@ -408,17 +498,19 @@ async function isReturningCustomer(client: pg.PoolClient, phone: string): Promis
 
 export async function comboIsAvailable(comboId: number): Promise<boolean> {
   const pool = getPool();
-  const result = await pool.query<{ short: boolean }>(
-    `SELECT EXISTS (
-       SELECT 1
-       FROM combo_components c
-       JOIN variants v ON v.id = c.variant_id
-       WHERE c.combo_id = $1
-         AND (v.on_hand - v.reserved - v.committed) < c.quantity
-     ) AS short`,
+  const result = await pool.query<{ available: boolean }>(
+    `SELECT c.active
+        AND EXISTS (SELECT 1 FROM combo_components cc WHERE cc.combo_id = c.id)
+        AND NOT EXISTS (
+          SELECT 1
+          FROM combo_components cc
+          JOIN variants v ON v.id = cc.variant_id
+          WHERE cc.combo_id = c.id
+            AND (v.on_hand - v.reserved - v.committed) < cc.quantity
+        ) AS available
+     FROM combos c
+     WHERE c.id = $1`,
     [comboId],
   );
-  const combo = await pool.query(`SELECT id, active FROM combos WHERE id = $1`, [comboId]);
-  if (!combo.rows[0]?.active) return false;
-  return !result.rows[0].short;
+  return result.rows[0]?.available === true;
 }

@@ -9,7 +9,7 @@ Kumari Fish Market will first launch as a local online store for Karuvadu (dried
 | --- | --- |
 | Licence and GST | In place (owner confirmed) — still needs professional verification of coverage |
 | Design direction | Traditional Tamil coastal identity with modern premium ecommerce |
-| Language | English by default, with a Tamil switch |
+| Language | English-only launch. Tamil is deferred. |
 | Delivery | Local own delivery first (named zones); courier later |
 | Selling features (Release 1) | Products + variants, fixed combos, simple coupons |
 | Control | Business values editable in admin, never hardcoded |
@@ -30,13 +30,15 @@ Kumari Fish Market will first launch as a local online store for Karuvadu (dried
 | Shopping | Home, shop, product, fixed combos, cart, guest checkout, confirmation, order status | Build-your-own box, customer accounts, order history, saved addresses, search, reviews |
 | Offers | Fixed combos, one simple coupon type | Advanced promotions, buy-more-save-more, referral |
 | Delivery | Named zones, served localities + PIN codes, slots, own delivery, optional pickup | Courier, kilometre-based pricing, India-wide |
-| Payments | Razorpay (online), Cash / UPI on delivery (with limits) | Partial automated refunds, wallet |
-| WhatsApp | Click-to-chat; owner enters WhatsApp orders in admin | Automated messages, chatbot |
+| Payments | Prepaid Razorpay. Owner handles refunds in the Razorpay dashboard and reconciles status in the app | COD, in-app refunds, wallet |
+| WhatsApp | Click-to-chat for questions and order help | Manual order entry, automated messages, chatbot |
 | Admin | Catalogue, combos, delivery settings, coupons, orders, stock adjustments, basic content | Advanced reports, multi-branch, complex roles |
 
 **Goals of Release 1:** Learn what customers buy, test packaging and delivery effort, confirm profit per order, and keep the system simple and maintainable.
 
 **Local messaging:** “Home delivery in selected Kanyakumari areas”. Never claim India-wide delivery.
+
+Do not expand the locality/PIN table to simulate Tamil Nadu–wide or India-wide coverage. Pan-India needs a separate courier path (partner, weight/PIN rates, packaging, longer SLA, checkout without local slots). Until that release, outside-zone customers can be pointed to WhatsApp for a manual quote without enabling courier checkout.
 
 ### Later releases (additive only)
 - Release 2: Build-your-own box, customer accounts, better promotions, batch/expiry tracking if needed, richer reports
@@ -48,7 +50,7 @@ Kumari Fish Market will first launch as a local online store for Karuvadu (dried
 
 Each product defines its own sizes. Every size has its own price and stock.
 
-**Catalogue:** Two categories — Karuvadu and Fish Oorugai. Products have English and Tamil names/descriptions, photos, ingredients, allergen note, storage instructions, shelf life and availability. Common sizes (250g, 500g, 1kg) are examples, not fixed.
+**Catalogue:** Two categories — Karuvadu and Fish Oorugai. Products have English names/descriptions at launch, photos, ingredients, allergen note, storage instructions, shelf life and availability. Common sizes (250g, 500g, 1kg) are examples, not fixed.
 
 ### Ready-made combos (Release 1)
 Start with 2–3 fixed combos. Owner sets contents, price and active dates. Selling a combo reduces stock of each component atomically. A combo is unavailable when any component lacks stock.
@@ -88,13 +90,13 @@ All states and transitions (inventory, order, payment, COD) live in [STATE_TRANS
 - Reservation expires before payment webhook arrives → payment goes to manual review
 - Delayed or repeated webhooks
 - Duplicate payment attempts
-- COD confirmed then later cancelled / customer unavailable
+- Prepaid order cancelled or delivery fails; record the stock disposition and review the refund
 - Owner force-release of a reservation
 - Price or stock change after an order snapshot is taken (snapshot wins)
 
 **Order status page:** Guests open it through a private, hard-to-guess, expiring token.
 
-**WhatsApp orders:** Owner creates them in admin so stock and sales stay in one system.
+**WhatsApp support:** Customers can contact the shop with questions or ask for help with an order. All launch orders go through website checkout.
 
 ---
 
@@ -104,11 +106,11 @@ The owner changes business values in admin without a developer or redeployment. 
 
 | Area | Editable in admin |
 | --- | --- |
-| Products | English & Tamil text, photos, sizes, prices, stock, availability |
+| Products | English text at launch, photos, sizes, prices, stock, availability |
 | Combos | Items, quantities, price, start/end dates, on/off |
 | Coupons | Code, discount type/amount, minimum order, usage limit, expiry |
 | Delivery | Named zones, localities, PIN codes, charges, free limits, slots, closed days |
-| Payments | Online and COD switches, COD limit, stock hold time |
+| Payments | Online payment switch and stock hold time. COD stays disabled at launch. |
 | Store content | Banners, announcements, WhatsApp number, hours, policy pages |
 
 **Stays in code or secure settings:** Price calculation logic, stock handling, payment verification, access permissions, API keys.
@@ -148,9 +150,9 @@ Design mobile-first. Get owner approval. Only then proceed to technical PoC and 
 7. About, contact, FAQ, policies
 8. Essential admin views (today’s orders, delivery run list, low stock)
 
-Every relevant screen needs loading, empty, error, out-of-stock and out-of-area states. Check Tamil text on small screens. Hide reviews until genuine ones exist.
+Every relevant screen needs loading, empty, error, out-of-stock and out-of-area states. Check English on small screens for launch. Hide reviews until genuine ones exist.
 
-**Approval checklist:** A first-time customer can order on a phone without help; English and Tamil both work; totals and savings are clear; owner has signed off every screen.
+**Approval checklist:** A first-time customer can order on a phone without help; the English flow works end to end; totals and savings are clear; owner has signed off every screen.
 
 ---
 
@@ -169,11 +171,11 @@ Every relevant screen needs loading, empty, error, out-of-stock and out-of-area 
 ### Core data model
 | Record | Key contents |
 | --- | --- |
-| Product, Variant | Bilingual text, size, price, stock |
+| Product, Variant | Translatable text, size, price, stock |
 | Combo | Items, quantities, price, dates |
 | Coupon | Conditions, usage, expiry |
 | Delivery zone, Service area, Slot | Charge, free limit, PIN/locality, capacity |
-| Order, Order line | Customer details, price snapshot, status, source (web / WhatsApp) |
+| Order, Order line | Customer details, price snapshot, status, source (web at launch) |
 | Payment | Gateway references, status, processed webhook events |
 | InventoryMovement | Hold, commit, sale, release, adjustment, who and why |
 | Settings, Content, Area request, Audit log | Configuration, pages, demand signals, change history |
@@ -210,7 +212,7 @@ Licence and GST registration are in place, but coverage still needs confirmation
 - [ ] GST invoice format and numbering agreed
 - [ ] Only necessary customer data is collected
 
-**Daily routine:** Check new orders → confirm COD → pack oldest first → run delivery slot → record cash/UPI → update stock.
+**Daily routine:** Check the To pack queue for paid orders → pack → dispatch → record delivery or failed delivery. Reconcile refunds from the Razorpay dashboard.
 
 **Damaged or wrong items:** Define reporting window, photo proof and replacement/refund rule before launch.
 
@@ -221,7 +223,7 @@ Licence and GST registration are in place, but coverage still needs confirmation
 Build one phase at a time. Design → PoC → production development with tests and commits.
 
 ### Acceptance tests (Release 1)
-- [ ] Phone user completes an order in English and in Tamil
+- [ ] Phone user completes an order in English
 - [ ] Out-of-area addresses cannot check out
 - [ ] Delivery charge and free-delivery limit are correct at boundary amounts
 - [ ] Combo orders reduce each component’s stock correctly and atomically
@@ -230,7 +232,7 @@ Build one phase at a time. Design → PoC → production development with tests 
 - [ ] Failed, repeated and late payments never create duplicate orders or incorrect stock changes
 - [ ] Two concurrent buyers cannot both get the last unit
 - [ ] Reservation expires correctly and stock becomes available again
-- [ ] COD switch, limit and confirmation flow work
+- [ ] Real Razorpay Test Mode checkout and capture webhook pass; COD is unavailable in public checkout
 - [ ] Changing a price leaves past orders unchanged
 - [ ] Each role sees only what it should
 - [ ] Database backup can be restored
@@ -241,11 +243,11 @@ Build one phase at a time. Design → PoC → production development with tests 
 - [ ] Final product list, sizes, selling prices and costs
 - [ ] Final combos, coupon rules and delivery charges
 - [ ] Pickup point: yes or no
-- [ ] COD limit and refund policy
-- [ ] Product photos and Tamil text ownership
+- [ ] Refund policy
+- [ ] Product photos and English copy ownership
 - [ ] Domain, hosting and running budget
 - [ ] Target launch date (Pongal mid-January 2027 is a stretch target only)
 
 ---
 
-**Next milestone:** Complete and approve UI/UX design for the lean Release 1 screens. Technical research may run in parallel. Production coding begins only after design approval + successful PoC.
+**Next milestone:** Implement the Harbour Morning prepaid checkout and owner fulfilment flow. Test Mode verification gates public ordering.

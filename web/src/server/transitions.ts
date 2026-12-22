@@ -24,7 +24,7 @@ type OrderRow = {
   payment_status: string;
   channel: string;
   needs_review: boolean;
-  slot_id: number;
+  slot_id: number | null;
   coupon_id: number | null;
   total_paise: number;
   hold_kind: string;
@@ -151,19 +151,21 @@ async function reacquireForReconfirm(client: pg.PoolClient, order: OrderRow, act
     }
   }
 
-  const slot = await client.query<{ capacity: number; cutoff_at: Date }>(
-    `SELECT capacity, cutoff_at FROM slots WHERE id = $1 FOR UPDATE`,
-    [order.slot_id],
-  );
-  const slotRow = slot.rows[0];
-  if (!slotRow) throw new DomainError("SLOT", "Choose a delivery slot.");
-  if (slotRow.cutoff_at <= now) throw new DomainError("SLOT", "This delivery slot is past its cut-off.");
-  const active = await client.query<{ count: number }>(
-    `SELECT count(*)::int AS count FROM orders WHERE slot_id = $1 AND status <> 'Cancelled'`,
-    [order.slot_id],
-  );
-  if (Number(active.rows[0].count) >= slotRow.capacity) {
-    throw new DomainError("SLOT", "This delivery slot is full.");
+  if (order.slot_id !== null) {
+    const slot = await client.query<{ capacity: number; cutoff_at: Date }>(
+      `SELECT capacity, cutoff_at FROM slots WHERE id = $1 FOR UPDATE`,
+      [order.slot_id],
+    );
+    const slotRow = slot.rows[0];
+    if (!slotRow) throw new DomainError("SLOT", "Choose a delivery slot.");
+    if (slotRow.cutoff_at <= now) throw new DomainError("SLOT", "This delivery slot is past its cut-off.");
+    const active = await client.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM orders WHERE slot_id = $1 AND status <> 'Cancelled'`,
+      [order.slot_id],
+    );
+    if (Number(active.rows[0].count) >= slotRow.capacity) {
+      throw new DomainError("SLOT", "This delivery slot is full.");
+    }
   }
 
   await moveComponents(client, order.id, "reserve", "reconfirm reservation", actor);
