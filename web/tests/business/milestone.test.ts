@@ -5,6 +5,7 @@ import { getPayload, type Payload } from "payload";
 import config from "../../src/payload.config";
 import { PATCH } from "../../src/app/api/orders/[id]/route";
 import { POST as transitionPost } from "../../src/app/api/orders/transitions/route";
+import { POST as webhookPost } from "../../src/app/api/webhooks/razorpay/route";
 import { closePool, getPool, withTx } from "../../src/server/db";
 import { DomainError } from "../../src/server/errors";
 import { assertSafeResetTarget } from "../../src/server/guard";
@@ -105,11 +106,11 @@ test("fake gateway duplicate and late capture", async () => {
   await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
   const created = await checkout(guest(ids, { phone: "9000000004", channel: "online" }));
   await attachGatewayOrder(created.orderId, "order_fake");
-  const body = capture("evt_once", "pay_once", "order_fake", created.totalPaise);
+  const body = capture("pay_once", "order_fake", created.totalPaise);
   const signature = webhookSignature(body, secret);
   const [first, second] = await Promise.all([
-    handleWebhook(body, signature, secret),
-    handleWebhook(body, signature, secret),
+    handleWebhook(body, signature, "evt_once", secret),
+    handleWebhook(body, signature, "evt_once", secret),
   ]);
   assert.equal([first, second].filter((result) => result.duplicate).length, 1);
   const confirmed = await getPool().query("SELECT status, payment_status FROM orders WHERE id = $1", [created.orderId]);
@@ -121,8 +122,8 @@ test("fake gateway duplicate and late capture", async () => {
   const late = await checkout(guest(ids, { phone: "9000000005", channel: "online" }));
   await attachGatewayOrder(late.orderId, "order_late");
   await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [late.orderId]);
-  const lateBody = capture("evt_late", "pay_late", "order_late", late.totalPaise);
-  const lateResult = await handleWebhook(lateBody, webhookSignature(lateBody, secret), secret);
+  const lateBody = capture("pay_late", "order_late", late.totalPaise);
+  const lateResult = await handleWebhook(lateBody, webhookSignature(lateBody, secret), "evt_late", secret);
   assert.equal(lateResult.outcome, "needs_review");
   const reviewed = await getPool().query(
     "SELECT status, payment_status, needs_review FROM orders WHERE id = $1",
@@ -136,6 +137,33 @@ test("fake gateway duplicate and late capture", async () => {
     [String(late.orderId)],
   );
   assert.equal(Number(audit.rows[0].count), 1);
+});
+
+test("webhook route reads the event id header and accepts events for other apps", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const created = await checkout(guest(ids, { phone: "9000000018", channel: "online" }));
+  await attachGatewayOrder(created.orderId, "order_route");
+  process.env.RAZORPAY_WEBHOOK_SECRET = secret;
+  const send = (body: string, eventId?: string) => webhookPost(new Request("http://local/api/webhooks/razorpay", {
+    method: "POST",
+    headers: {
+      "x-razorpay-signature": webhookSignature(body, secret),
+      ...(eventId ? { "x-razorpay-event-id": eventId } : {}),
+    },
+    body,
+  }));
+
+  const other = await send(capture("pay_other", "order_other_app", 100), "evt_other");
+  assert.equal(other.status, 200);
+  assert.equal((await other.json()).ignored, "unknown_order");
+
+  const body = capture("pay_route", "order_route", created.totalPaise);
+  assert.equal((await send(body)).status, 400);
+  assert.equal((await send(body, "evt_route")).status, 200);
+  const row = await getPool().query("SELECT status, payment_status FROM orders WHERE id = $1", [created.orderId]);
+  assert.equal(row.rows[0].status, "Confirmed");
+  assert.equal(row.rows[0].payment_status, "Paid");
 });
 
 test("a wrong client total is rejected", async () => {
@@ -188,8 +216,8 @@ test("reconfirm reacquires stock at the frozen total", async () => {
   const late = await checkout(guest(ids, { phone: "9000000013", channel: "online" }));
   await attachGatewayOrder(late.orderId, "order_reconfirm");
   await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [late.orderId]);
-  const body = capture("evt_reconfirm", "pay_reconfirm", "order_reconfirm", late.totalPaise);
-  await handleWebhook(body, webhookSignature(body, secret), secret);
+  const body = capture("pay_reconfirm", "order_reconfirm", late.totalPaise);
+  await handleWebhook(body, webhookSignature(body, secret), "evt_reconfirm", secret);
   await getPool().query("UPDATE variants SET price_paise = 1 WHERE id = $1", [ids.nethili250]);
   await withTx((client) => transitionOrder(client, {
     orderId: late.orderId,
@@ -209,8 +237,8 @@ test("reconfirm reacquires stock at the frozen total", async () => {
   const blocked = await checkout(guest(ids, { phone: "9000000014", channel: "online" }));
   await attachGatewayOrder(blocked.orderId, "order_short");
   await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [blocked.orderId]);
-  const shortBody = capture("evt_short", "pay_short", "order_short", blocked.totalPaise);
-  await handleWebhook(shortBody, webhookSignature(shortBody, secret), secret);
+  const shortBody = capture("pay_short", "order_short", blocked.totalPaise);
+  await handleWebhook(shortBody, webhookSignature(shortBody, secret), "evt_short", secret);
   await getPool().query(
     "UPDATE variants SET on_hand = 1, reserved = 0, committed = 1 WHERE id = $1",
     [ids.nethili250],
@@ -246,8 +274,8 @@ test("an owner cannot confirm an online order before a verified capture", async 
   assert.equal(pending.rows[0].payment_status, "Pending");
   assert.equal((await stock(ids.nethili250)).reserved, 1);
 
-  const body = capture("evt_verified", "pay_verified", "order_unpaid", created.totalPaise);
-  const captured = await handleWebhook(body, webhookSignature(body, secret), secret);
+  const body = capture("pay_verified", "order_unpaid", created.totalPaise);
+  const captured = await handleWebhook(body, webhookSignature(body, secret), "evt_verified", secret);
   assert.equal(captured.outcome, "confirmed");
   const paid = await getPool().query("SELECT status, payment_status FROM orders WHERE id = $1", [created.orderId]);
   assert.equal(paid.rows[0].status, "Confirmed");
@@ -260,8 +288,8 @@ test("a mismatched capture releases the hold and keeps the review", async () => 
   await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
   const created = await checkout(guest(ids, { phone: "9000000015", channel: "online", couponCode: "WELCOME10" }));
   await attachGatewayOrder(created.orderId, "order_mismatch");
-  const body = capture("evt_mismatch", "pay_mismatch", "order_mismatch", created.totalPaise - 1);
-  const result = await handleWebhook(body, webhookSignature(body, secret), secret);
+  const body = capture("pay_mismatch", "order_mismatch", created.totalPaise - 1);
+  const result = await handleWebhook(body, webhookSignature(body, secret), "evt_mismatch", secret);
   assert.equal(result.outcome, "mismatch");
   await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [created.orderId]);
   const released = await releaseExpiredOnlineHolds();
@@ -297,8 +325,8 @@ test("a mismatched capture cannot be reconfirmed", async () => {
   await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
   const created = await checkout(guest(ids, { phone: "9000000017", channel: "online", couponCode: "WELCOME10" }));
   await attachGatewayOrder(created.orderId, "order_mismatch_reconfirm");
-  const body = capture("evt_mismatch_reconfirm", "pay_mismatch_reconfirm", "order_mismatch_reconfirm", created.totalPaise - 1);
-  await handleWebhook(body, webhookSignature(body, secret), secret);
+  const body = capture("pay_mismatch_reconfirm", "order_mismatch_reconfirm", created.totalPaise - 1);
+  await handleWebhook(body, webhookSignature(body, secret), "evt_mismatch_reconfirm", secret);
   await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [created.orderId]);
   assert.equal(await releaseExpiredOnlineHolds(), 1);
   const before = await stock(ids.nethili250);
@@ -455,10 +483,11 @@ async function counts() {
   return { events: Number(events.rows[0].count), audit: Number(audit.rows[0].count) };
 }
 
-function capture(eventId: string, paymentId: string, gatewayOrderId: string, amount: number) {
+function capture(paymentId: string, gatewayOrderId: string, amount: number) {
   return JSON.stringify({
-    id: eventId,
+    entity: "event",
     event: "payment.captured",
+    contains: ["payment"],
     payload: { payment: { entity: { id: paymentId, order_id: gatewayOrderId, amount, currency: "INR", status: "captured" } } },
   });
 }

@@ -48,7 +48,6 @@ test("resolveOrderReview clears needs_review, marks cancelled paid order Refunde
   // Simulate late payment capture after hold expired -> cancels order & sets needs_review=true, payment_status='Paid'
   const afterHold = new Date(now.getTime() + 20 * 60 * 1000);
   const body = JSON.stringify({
-    id: "evt_late_01",
     event: "payment.captured",
     payload: {
       payment: {
@@ -62,7 +61,7 @@ test("resolveOrderReview clears needs_review, marks cancelled paid order Refunde
       },
     },
   });
-  const hook = await handleWebhook(body, webhookSignature(body, secret), secret, afterHold);
+  const hook = await handleWebhook(body, webhookSignature(body, secret), "evt_late_01", secret, afterHold);
   assert.equal(hook.outcome, "needs_review");
 
   // Add an extra_captures row to verify it also gets cleared on refund resolution

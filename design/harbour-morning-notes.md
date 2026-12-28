@@ -15,9 +15,7 @@ Home and Product follow the Harbour Morning exports in `design/design-reference`
 
 ## Delivery scope (do not confuse with UI)
 
-Release 1 is **own delivery in owner-managed localities + PIN → zone**. Messaging stays “selected Kanyakumari areas”. Outside the list is correctly “we don’t deliver here yet.”
-
-India-wide / Tamil Nadu-wide shipping is **not** a bigger PIN table. It needs a later **courier** mode (partner, rates, packaging, SLA copy, checkout without local slots). Until then, optional interim is WhatsApp quote for outside zones — without claiming India-wide checkout.
+**All-India courier** is the default for any valid PIN: prepaid only, flat charge, free above the amount in settings. **Local direct delivery** is an optional choice for configured Kanyakumari PINs, with a slot and online or COD payment.
 
 ## Hardcoded until settings or ui_strings hold them
 
@@ -84,7 +82,7 @@ Phone Home product cards sit in a horizontal snap strip (~260px wide). From `md`
 Launch blockers (need backend and DB work, not a visual pass):
 
 - **Prepaid checkout.** Razorpay prepaid checkout and signed webhook capture are now wired (enabled automatically when `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are set in `.env` and online payments are enabled in `/ops/settings`). Run a Test Mode capture before enabling public ordering.
-- **Deployment & launch ops.** On deploy (e.g. Railway), run `migrate:payload` then `migrate:app` before `next start`, set `CRON_SECRET` and schedule `POST /api/cron/release-holds` every 5–10 minutes to release abandoned payment/COD holds, and attach a persistent Volume (or Cloudflare R2 later) so Payload `/api/media` uploads survive redeploys.
+- **Deployment & launch ops.** Settings live on the Railway service: root directory `web`, Railpack, pre-deploy `npm run migrate:release`, start `npm start`. Set `DATABASE_URL`, `PAYLOAD_SECRET`, and `CRON_SECRET`, attach a volume at `/app/media`, and schedule `POST /api/cron/release-holds` every 5–10 minutes. The catalogue starts empty; add products in `/ops/products`.
 
 Cart and checkout:
 

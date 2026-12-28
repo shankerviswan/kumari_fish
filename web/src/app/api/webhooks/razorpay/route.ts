@@ -5,6 +5,7 @@ import { handleWebhook } from "@/server/payments"
 export async function POST(request: Request) {
   const rawBody = await request.text()
   const signature = request.headers.get("x-razorpay-signature") ?? ""
+  const eventId = request.headers.get("x-razorpay-event-id") ?? ""
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET
 
   if (!secret) {
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await handleWebhook(rawBody, signature, secret)
+    const result = await handleWebhook(rawBody, signature, eventId, secret)
     return NextResponse.json(result, { status: 200 })
   } catch (error) {
     if (error instanceof DomainError) {
