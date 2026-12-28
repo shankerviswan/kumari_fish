@@ -51,7 +51,7 @@ Online payments are off by default. Automated payment tests use a fake signed we
 
 ## Railway
 
-The app deploys from the `web/` directory. These settings live on the Railway service, not in a config file: root directory `web`, builder Railpack, build `npm run build`, pre-deploy `npm run migrate:release`, start `npm start`, health check `/en`. Do not add a `Dockerfile` in `web/`; Railway would build with it instead of Railpack.
+The app deploys from the `web/` directory. These settings live on the Railway service, not in a config file: root directory `web`, builder Railpack, build `npm run build`, pre-deploy `npm run migrate:release`, start `npm start`, health check `/en`. Do not add a `Dockerfile` in `web/`; Railway would build with it instead of Railpack. Keep `pnpm` out of `package.json` so Railpack installs from `package-lock.json`.
 
 Required variables: `DATABASE_URL` (the Postgres plugin private URL), `PAYLOAD_SECRET`, and `CRON_SECRET`. Prepaid checkout also needs `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`, plus a Razorpay webhook to `/api/webhooks/razorpay` for `payment.captured` and `payment.failed`. Attach a volume at `/app/media` so Payload uploads survive redeploys.
 
