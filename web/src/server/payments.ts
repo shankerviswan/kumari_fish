@@ -45,22 +45,29 @@ export async function retryOnlinePayment(orderId: number, now = new Date()): Pro
   });
 }
 
-export async function handleWebhook(rawBody: string, signature: string, secret: string, now = new Date()) {
+// Razorpay sends the event id in the x-razorpay-event-id header, not in the body.
+export async function handleWebhook(
+  rawBody: string,
+  signature: string,
+  eventId: string,
+  secret: string,
+  now = new Date(),
+) {
   assertWebhookSignature(rawBody, signature, secret);
   const event = JSON.parse(rawBody) as {
-    id: string;
     event: string;
     payload?: { payment?: { entity?: PaymentEntity } };
   };
   const payment = event.payload?.payment?.entity;
-  if (!event.id || !payment?.id) throw new DomainError("WEBHOOK", "Webhook payload is missing a payment.");
+  if (!eventId) throw new DomainError("WEBHOOK", "Webhook event id header is missing.");
+  if (!payment?.id) throw new DomainError("WEBHOOK", "Webhook payload is missing a payment.");
 
   return withTx(async (client) => {
     const inserted = await client.query(
       `INSERT INTO webhook_events (event_id, gateway_payment_id) VALUES ($1, $2)
        ON CONFLICT (event_id) DO NOTHING
        RETURNING event_id`,
-      [event.id, payment.id],
+      [eventId, payment.id],
     );
     if (inserted.rowCount === 0) return { duplicate: true as const, applied: false as const };
 
@@ -69,7 +76,8 @@ export async function handleWebhook(rawBody: string, signature: string, secret: 
       [payment.order_id],
     );
     const orderId = orderResult.rows[0]?.id;
-    if (!orderId) throw new DomainError("WEBHOOK", "No order matches this gateway order.");
+    // Another app can share the Razorpay account. Accept its events so Razorpay does not retry and disable this webhook.
+    if (!orderId) return { duplicate: false as const, applied: false as const, ignored: "unknown_order" as const };
     const order = await lockOrder(client, orderId);
 
     const effect = await client.query(
