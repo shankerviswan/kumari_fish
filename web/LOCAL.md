@@ -49,6 +49,12 @@ Online payments are off by default. Automated payment tests use a fake signed we
 
 `POST /api/orders/transitions` requires a signed-in Payload user whose role is `owner` or `staff`. The audit actor is that user's email. There is no Docker Compose database. The Compose file only points back here so it does not start MongoDB.
 
-## Not in this milestone
+## Railway
 
-Storefront screens, Tamil wording review, desktop Tamil cart and checkout, admin drafts, and the interaction checks in `design/README.md` are not signed off and are not built here. Hosting is not chosen.
+The app deploys from the `web/` directory. These settings live on the Railway service, not in a config file: root directory `web`, builder Railpack, build `npm run build`, pre-deploy `npm run migrate:release`, start `npm start`, health check `/en`. Do not add a `Dockerfile` in `web/`; Railway would build with it instead of Railpack.
+
+Required variables: `DATABASE_URL` (the Postgres plugin private URL), `PAYLOAD_SECRET`, and `CRON_SECRET`. Prepaid checkout also needs `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`, plus a Razorpay webhook to `/api/webhooks/razorpay` for `payment.captured` and `payment.failed`. Attach a volume at `/app/media` so Payload uploads survive redeploys.
+
+Create the first owner at `/admin`, then sign in at `/ops/login`. The catalogue is empty until products are added in `/ops/products`. Do not run `seed:catalogue` against a Railway database; that script only accepts `kumari` and `kumari_test`.
+
+Schedule a second Railway service, or an external cron, to `POST /api/cron/release-holds` with `Authorization: Bearer $CRON_SECRET` every 5–10 minutes. The `/ops/orders` button releases expired holds by hand.
