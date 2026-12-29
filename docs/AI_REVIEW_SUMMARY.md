@@ -19,8 +19,8 @@ Online store for Karuvadu (dried fish) and Fish Oorugai (pickle). Local delivery
 
 ## Design decisions
 - No login; order status via private secure link.
-- COD from new customers (phone with no earlier delivered order) needs owner confirmation.
-- Free delivery threshold, slots, hold time are settings, not code.
+- Every COD order needs staff confirmation, including repeat customers. It waits without expiry until staff confirm or cancel it.
+- Free delivery threshold, slots, online hold time are settings, not code.
 - Placeholders such as [Locality 1] and ₹XXX are intentional until real data arrives.
 
 ## Pending

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { getPayload, type Payload } from "payload";
 import config from "../../src/payload.config";
+import { POST as checkoutPost } from "../../src/app/api/checkout/route";
 import { PATCH } from "../../src/app/api/orders/[id]/route";
+import { POST as payPost } from "../../src/app/api/orders/pay/route";
 import { POST as transitionPost } from "../../src/app/api/orders/transitions/route";
 import { POST as webhookPost } from "../../src/app/api/webhooks/razorpay/route";
 import { closePool, getPool, withTx } from "../../src/server/db";
@@ -11,7 +13,9 @@ import { DomainError } from "../../src/server/errors";
 import { assertSafeResetTarget } from "../../src/server/guard";
 import { checkout } from "../../src/server/checkout";
 import { applyInventory, writeAudit } from "../../src/server/inventory";
-import { releaseExpiredCodHolds, releaseExpiredOnlineHolds } from "../../src/server/jobs";
+import { releaseExpiredOnlineHolds } from "../../src/server/jobs";
+import { countExpiredHolds } from "../../src/server/ops";
+import { releaseAllExpiredHolds } from "../../src/server/opsOrders";
 import { productName, screenText } from "../../src/server/i18n";
 import { readOrderByToken } from "../../src/server/orderLink";
 import { attachGatewayOrder, handleWebhook } from "../../src/server/payments";
@@ -166,6 +170,210 @@ test("webhook route reads the event id header and accepts events for other apps"
   assert.equal(row.rows[0].payment_status, "Paid");
 });
 
+test("a failed payment that is later captured confirms the order once", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const created = await checkout(guest(ids, { phone: "9000000031", channel: "online" }));
+  await attachGatewayOrder(created.orderId, "order_retry");
+
+  const failedBody = paymentEvent("payment.failed", "pay_retry", "order_retry", created.totalPaise);
+  const failed = await handleWebhook(failedBody, webhookSignature(failedBody, secret), "evt_retry_failed", secret);
+  assert.equal(failed.outcome, "failed");
+  assert.equal((await stock(ids.nethili250)).reserved, 1);
+
+  const body = capture("pay_retry", "order_retry", created.totalPaise);
+  const signature = webhookSignature(body, secret);
+  const captured = await handleWebhook(body, signature, "evt_retry_captured", secret);
+  assert.equal(captured.outcome, "confirmed");
+  // A second event for the same capture must not move stock again.
+  const repeated = await handleWebhook(body, signature, "evt_retry_captured_again", secret);
+  assert.equal(repeated.applied, false);
+
+  const order = await getPool().query("SELECT status, payment_status FROM orders WHERE id = $1", [created.orderId]);
+  assert.deepEqual(order.rows[0], { status: "Confirmed", payment_status: "Paid" });
+  const after = await stock(ids.nethili250);
+  assert.equal(after.reserved, 0);
+  assert.equal(after.committed, 1);
+  assert.deepEqual(await attemptsFor("pay_retry"), [{ status: "paid", amount_paise: created.totalPaise }]);
+  const extra = await getPool().query("SELECT id FROM extra_captures WHERE order_id = $1", [created.orderId]);
+  assert.equal(extra.rowCount, 0);
+});
+
+test("a late failed event never downgrades a paid order", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const created = await checkout(guest(ids, { phone: "9000000032", channel: "online" }));
+  await attachGatewayOrder(created.orderId, "order_paid_first");
+  const body = capture("pay_paid_first", "order_paid_first", created.totalPaise);
+  await handleWebhook(body, webhookSignature(body, secret), "evt_paid_first", secret);
+
+  const failedBody = paymentEvent("payment.failed", "pay_paid_first", "order_paid_first", created.totalPaise);
+  const failed = await handleWebhook(failedBody, webhookSignature(failedBody, secret), "evt_failed_second", secret);
+  assert.equal(failed.applied, false);
+
+  const order = await getPool().query("SELECT status, payment_status FROM orders WHERE id = $1", [created.orderId]);
+  assert.deepEqual(order.rows[0], { status: "Confirmed", payment_status: "Paid" });
+  assert.equal((await stock(ids.nethili250)).committed, 1);
+  assert.deepEqual(await attemptsFor("pay_paid_first"), [{ status: "paid", amount_paise: created.totalPaise }]);
+});
+
+test("a gateway order cannot be replaced once attached", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const created = await checkout(guest(ids, { phone: "9000000033", channel: "online" }));
+  await attachGatewayOrder(created.orderId, "order_first");
+  await assert.rejects(
+    () => attachGatewayOrder(created.orderId, "order_second"),
+    (error: unknown) => error instanceof DomainError && error.code === "PAYMENT",
+  );
+  const row = await getPool().query("SELECT gateway_order_id FROM orders WHERE id = $1", [created.orderId]);
+  assert.equal(row.rows[0].gateway_order_id, "order_first");
+});
+
+test("pay now reopens the existing gateway order only while it can be paid", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const created = await checkout(guest(ids, { phone: "9000000034", channel: "online" }));
+
+  await withGateway(async () => {
+    throw new Error("Pay now must not call Razorpay.");
+  }, async () => {
+    const notAttached = await payNow({ token: created.token });
+    assert.equal(notAttached.status, 400);
+
+    await attachGatewayOrder(created.orderId, "order_pay_now");
+    const open = await readOrderByToken(created.token);
+    assert.equal(open.paymentWindow, "open");
+    assert.ok(open.holdUntil);
+
+    // An order id or amount sent by the browser is ignored.
+    const payable = await payNow({ token: created.token, orderId: "order_other", amountPaise: 1 });
+    assert.equal(payable.status, 200);
+    assert.deepEqual(await payable.json(), {
+      keyId: "rzp_test_stub",
+      orderId: "order_pay_now",
+      amountPaise: created.totalPaise,
+      name: "Guest",
+      phone: "9000000034",
+    });
+
+    assert.equal((await payNow({ token: "not-a-token" })).status, 400);
+    assert.equal((await payNow({})).status, 400);
+
+    await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [created.orderId]);
+    const ended = await payNow({ token: created.token });
+    assert.equal(ended.status, 400);
+    assert.match((await ended.json()).message, /payment time .* has ended/);
+    assert.equal((await readOrderByToken(created.token)).paymentWindow, "ended");
+    await getPool().query("UPDATE orders SET hold_until = now() + interval '5 minutes' WHERE id = $1", [created.orderId]);
+
+    await getPool().query("UPDATE order_tokens SET expires_at = now() - interval '1 minute' WHERE order_id = $1", [created.orderId]);
+    const expiredLink = await payNow({ token: created.token });
+    assert.equal(expiredLink.status, 400);
+    assert.match((await expiredLink.json()).message, /link has expired/);
+    await getPool().query("UPDATE order_tokens SET expires_at = now() + interval '1 day' WHERE order_id = $1", [created.orderId]);
+
+    const body = capture("pay_pay_now", "order_pay_now", created.totalPaise);
+    await handleWebhook(body, webhookSignature(body, secret), "evt_pay_now", secret);
+    const paid = await payNow({ token: created.token });
+    assert.equal(paid.status, 400);
+    assert.match((await paid.json()).message, /already paid/);
+    assert.equal((await readOrderByToken(created.token)).paymentWindow, null);
+
+    const cod = await checkout(guest(ids, { phone: "9000000035" }));
+    assert.equal((await payNow({ token: cod.token })).status, 400);
+  });
+});
+
+test("a gateway order that cannot start cancels the order and releases stock", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const before = await stock(ids.nethili250);
+  const failures: (typeof fetch)[] = [
+    async () => new Response("gateway internals", { status: 500 }),
+    async () => { throw new TypeError("fetch failed: connect ECONNREFUSED"); },
+    async () => Response.json({ unexpected: true }),
+  ];
+
+  for (const failure of failures) {
+    const response = await withGateway(failure, () => placeOnlineOrder(ids));
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.equal(body.message, "Payment could not be started. You have not been charged. Please try again.");
+    assert.equal(body.token, undefined);
+
+    const order = await getPool().query<{ id: number; status: string; payment_status: string }>(
+      "SELECT id, status, payment_status FROM orders ORDER BY id DESC LIMIT 1",
+    );
+    assert.equal(order.rows[0].status, "Cancelled");
+    assert.equal(order.rows[0].payment_status, "Failed");
+    assert.deepEqual(await stock(ids.nethili250), before);
+    const history = await getPool().query(
+      "SELECT from_status, to_status FROM order_status_events WHERE order_id = $1 ORDER BY id DESC LIMIT 1",
+      [order.rows[0].id],
+    );
+    assert.deepEqual(history.rows[0], { from_status: "PendingPayment", to_status: "Cancelled" });
+  }
+  const orders = await getPool().query("SELECT count(*)::int AS count FROM orders");
+  assert.equal(Number(orders.rows[0].count), failures.length);
+});
+
+test("a gateway order that cannot be attached cancels the order and releases stock", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const before = await stock(ids.nethili250);
+  let reservedDuringCall = 0;
+
+  const response = await withGateway(async (_url, init) => {
+    reservedDuringCall = (await stock(ids.nethili250)).reserved;
+    // Another gateway order gets there first, so Razorpay succeeds but the attach is refused.
+    await getPool().query(
+      "UPDATE orders SET gateway_order_id = 'order_already_attached' WHERE id = (SELECT max(id) FROM orders)",
+    );
+    return Response.json({ id: "order_too_late", amount: JSON.parse(String(init?.body)).amount });
+  }, () => placeOnlineOrder(ids));
+
+  assert.equal(reservedDuringCall, before.reserved + 1);
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.message, "Payment could not be started. You have not been charged. Please try again.");
+  assert.equal(body.razorpay, undefined);
+  const order = await getPool().query("SELECT status, payment_status, gateway_order_id FROM orders");
+  assert.deepEqual(order.rows, [
+    { status: "Cancelled", payment_status: "Failed", gateway_order_id: "order_already_attached" },
+  ]);
+  assert.deepEqual(await stock(ids.nethili250), before);
+});
+
+test("an online checkout attaches the gateway order it returns", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
+  const response = await withGateway(
+    async (_url, init) => Response.json({ id: "order_started", amount: JSON.parse(String(init?.body)).amount }),
+    () => placeOnlineOrder(ids),
+  );
+  assert.equal(response.status, 201);
+  const body = await response.json();
+  assert.deepEqual(body.razorpay, { keyId: "rzp_test_stub", orderId: "order_started", amountPaise: body.totalPaise });
+  const row = await getPool().query("SELECT status, gateway_order_id FROM orders WHERE id = $1", [body.orderId]);
+  assert.deepEqual(row.rows[0], { status: "PendingPayment", gateway_order_id: "order_started" });
+});
+
+test("staff confirm every COD order, even after an earlier delivery", async () => {
+  const ids = await resetAndSeed();
+  const first = await checkout(guest(ids, { phone: "9000000036" }));
+  await getPool().query("UPDATE orders SET status = 'Delivered' WHERE id = $1", [first.orderId]);
+  const before = await stock(ids.nethili250);
+
+  const second = await checkout(guest(ids, { phone: "9000000036" }));
+  assert.equal(second.status, "AwaitingConfirmation");
+  const row = await getPool().query("SELECT hold_kind, hold_until FROM orders WHERE id = $1", [second.orderId]);
+  assert.deepEqual(row.rows[0], { hold_kind: "none", hold_until: null });
+  const after = await stock(ids.nethili250);
+  assert.equal(after.reserved, before.reserved + 1);
+  assert.equal(after.committed, before.committed);
+});
+
 test("a wrong client total is rejected", async () => {
   const ids = await resetAndSeed();
   const before = await stock(ids.nethili250);
@@ -178,36 +386,78 @@ test("a wrong client total is rejected", async () => {
   assert.equal(Number(orders.rows[0].count), 0);
 });
 
-test("COD confirmation deadline is enforced", async () => {
+test("a waiting COD order never expires and staff can confirm it after the slot cutoff", async () => {
   const ids = await resetAndSeed();
-  const open = await checkout(guest(ids, { phone: "9000000011" }));
-  await withTx((client) => transitionOrder(client, {
-    orderId: open.orderId,
-    to: "Confirmed",
-    actor: "owner@example.com",
-    reason: "confirmed in time",
-  }));
-  const confirmed = await stock(ids.nethili250);
-  assert.equal(confirmed.committed, 1);
+  const created = await checkout(guest(ids, { phone: "9000000011" }));
+  assert.equal(created.status, "AwaitingConfirmation");
+  assert.equal(created.holdUntil, null);
 
-  const expired = await checkout(guest(ids, { phone: "9000000012" }));
-  await getPool().query("UPDATE orders SET hold_until = now() - interval '1 minute' WHERE id = $1", [expired.orderId]);
+  const legacy = await checkout(guest(ids, { phone: "9000000012" }));
+  await getPool().query(
+    "UPDATE orders SET hold_kind = 'cod', hold_until = now() - interval '1 minute' WHERE id = $1",
+    [legacy.orderId],
+  );
+  await getPool().query("UPDATE slots SET cutoff_at = now() - interval '1 minute' WHERE id = $1", [ids.slot]);
   await assert.rejects(
-    () => withTx((client) => transitionOrder(client, {
-      orderId: expired.orderId,
+    () => checkout(guest(ids, { phone: "9000000037" })),
+    (error: unknown) => error instanceof DomainError && error.code === "SLOT",
+  );
+
+  const muchLater = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
+  for (const now of [new Date(), muchLater]) {
+    assert.equal(await countExpiredHolds(now), 0);
+    assert.equal((await releaseAllExpiredHolds(now)).totalReleased, 0);
+  }
+  const waiting = await getPool().query("SELECT status FROM orders ORDER BY id");
+  assert.deepEqual(waiting.rows.map((row) => row.status), ["AwaitingConfirmation", "AwaitingConfirmation"]);
+  assert.equal((await stock(ids.nethili250)).reserved, 2);
+
+  for (const order of [created, legacy]) {
+    await withTx((client) => transitionOrder(client, {
+      orderId: order.orderId,
       to: "Confirmed",
       actor: "owner@example.com",
-      reason: "too late",
-    })),
-    (error: unknown) => error instanceof DomainError && error.code === "HOLD",
-  );
-  const released = await releaseExpiredCodHolds();
-  assert.equal(released, 1);
-  const row = await getPool().query("SELECT status FROM orders WHERE id = $1", [expired.orderId]);
-  assert.equal(row.rows[0].status, "Cancelled");
+      reason: "confirmed late",
+      now: muchLater,
+    }));
+  }
+  const confirmed = await getPool().query("SELECT status FROM orders ORDER BY id");
+  assert.deepEqual(confirmed.rows.map((row) => row.status), ["Confirmed", "Confirmed"]);
   const after = await stock(ids.nethili250);
   assert.equal(after.reserved, 0);
-  assert.equal(after.committed, 1);
+  assert.equal(after.committed, 2);
+});
+
+test("cancelling a waiting COD order releases its stock and slot", async () => {
+  const ids = await resetAndSeed();
+  await getPool().query("UPDATE slots SET capacity = 1 WHERE id = $1", [ids.slot]);
+  const before = await stock(ids.nethili250);
+
+  for (const legacy of [false, true]) {
+    const created = await checkout(guest(ids, { phone: "9000000038" }));
+    if (legacy) {
+      await getPool().query(
+        "UPDATE orders SET hold_kind = 'cod', hold_until = now() - interval '1 minute' WHERE id = $1",
+        [created.orderId],
+      );
+    }
+    assert.equal((await stock(ids.nethili250)).reserved, before.reserved + 1);
+    await assert.rejects(
+      () => checkout(guest(ids, { phone: "9000000039" })),
+      (error: unknown) => error instanceof DomainError && error.code === "SLOT",
+    );
+    await withTx((client) => transitionOrder(client, {
+      orderId: created.orderId,
+      to: "Cancelled",
+      actor: "owner@example.com",
+      reason: "Cancelled by staff",
+      disposition: "hold",
+    }));
+    assert.deepEqual(await stock(ids.nethili250), before);
+  }
+  // The next checkout in the loop and this one prove the slot was freed.
+  const next = await checkout(guest(ids, { phone: "9000000039" }));
+  assert.equal(next.status, "AwaitingConfirmation");
 });
 
 test("reconfirm reacquires stock at the frozen total", async () => {
@@ -352,19 +602,29 @@ test("a mismatched capture cannot be reconfirmed", async () => {
   assert.equal(Number(held.rows[0].count), 0);
 });
 
-test("COD hold is capped by the slot cutoff and online payment stays off", async () => {
+test("online payment stays off by default and its hold is capped by the slot cutoff", async () => {
   const ids = await resetAndSeed();
-  await getPool().query("UPDATE slots SET cutoff_at = now() + interval '30 minutes' WHERE id = $1", [ids.slot]);
-  const created = await checkout(guest(ids, { phone: "9000000006" }));
-  const row = await getPool().query<{ hold_until: Date; cutoff_at: Date }>(
-    `SELECT o.hold_until, s.cutoff_at FROM orders o JOIN slots s ON s.id = o.slot_id WHERE o.id = $1`,
-    [created.orderId],
-  );
-  assert.equal(row.rows[0].hold_until.getTime(), row.rows[0].cutoff_at.getTime());
   await assert.rejects(
     () => checkout(guest(ids, { phone: "9000000007", channel: "online" })),
     (error: unknown) => error instanceof DomainError && error.code === "PAYMENTS",
   );
+  await getPool().query("UPDATE settings SET online_payments_enabled = true, online_hold_minutes = 15 WHERE id = 1");
+
+  const now = new Date();
+  const early = await checkout(guest(ids, { phone: "9000000006", channel: "online", now }));
+  assert.equal(early.holdUntil?.getTime(), now.getTime() + 15 * 60_000);
+
+  await getPool().query("UPDATE slots SET cutoff_at = now() + interval '5 minutes' WHERE id = $1", [ids.slot]);
+  const created = await checkout(guest(ids, { phone: "9000000006", channel: "online" }));
+  const row = await getPool().query<{ hold_kind: string; hold_until: Date; cutoff_at: Date }>(
+    `SELECT o.hold_kind, o.hold_until, s.cutoff_at FROM orders o JOIN slots s ON s.id = o.slot_id WHERE o.id = $1`,
+    [created.orderId],
+  );
+  assert.equal(row.rows[0].hold_kind, "online");
+  assert.equal(row.rows[0].hold_until.getTime(), row.rows[0].cutoff_at.getTime());
+
+  const cod = await checkout(guest(ids, { phone: "9000000006" }));
+  assert.equal(cod.holdUntil, null);
 });
 
 test("combo and screen text fall back to English", async () => {
@@ -483,11 +743,59 @@ async function counts() {
   return { events: Number(events.rows[0].count), audit: Number(audit.rows[0].count) };
 }
 
+async function attemptsFor(paymentId: string) {
+  const result = await getPool().query(
+    "SELECT status, amount_paise FROM payment_attempts WHERE gateway_payment_id = $1",
+    [paymentId],
+  );
+  return result.rows;
+}
+
+// Stands in for the Razorpay API so no test makes a real call.
+async function withGateway<T>(gateway: typeof fetch, run: () => Promise<T>): Promise<T> {
+  const saved = {
+    fetch: globalThis.fetch,
+    keyId: process.env.RAZORPAY_KEY_ID,
+    keySecret: process.env.RAZORPAY_KEY_SECRET,
+  };
+  globalThis.fetch = gateway;
+  process.env.RAZORPAY_KEY_ID = "rzp_test_stub";
+  process.env.RAZORPAY_KEY_SECRET = "stub-secret";
+  try {
+    return await run();
+  } finally {
+    globalThis.fetch = saved.fetch;
+    if (saved.keyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = saved.keyId;
+    if (saved.keySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = saved.keySecret;
+  }
+}
+
+function placeOnlineOrder(ids: Awaited<ReturnType<typeof resetAndSeed>>) {
+  return checkoutPost(new Request("http://local/api/checkout", {
+    method: "POST",
+    body: JSON.stringify({ ...guest(ids), deliveryMode: "local", paymentMode: "ONLINE" }),
+  }));
+}
+
+function payNow(body: Record<string, unknown>) {
+  return payPost(new Request("http://local/api/orders/pay", { method: "POST", body: JSON.stringify(body) }));
+}
+
 function capture(paymentId: string, gatewayOrderId: string, amount: number) {
+  return paymentEvent("payment.captured", paymentId, gatewayOrderId, amount);
+}
+
+function paymentEvent(event: "payment.captured" | "payment.failed", paymentId: string, gatewayOrderId: string, amount: number) {
   return JSON.stringify({
     entity: "event",
-    event: "payment.captured",
+    event,
     contains: ["payment"],
-    payload: { payment: { entity: { id: paymentId, order_id: gatewayOrderId, amount, currency: "INR", status: "captured" } } },
+    payload: {
+      payment: {
+        entity: { id: paymentId, order_id: gatewayOrderId, amount, currency: "INR", status: event.slice("payment.".length) },
+      },
+    },
   });
 }

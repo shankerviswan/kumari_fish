@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server"
 import { checkout, type CartLine } from "@/server/checkout"
 import { DomainError } from "@/server/errors"
-import { attachGatewayOrder } from "@/server/payments"
-import { createRazorpayOrder } from "@/server/razorpay"
+import { startOnlinePayment } from "@/server/payments"
 
 type Body = {
   lines?: CartLine[]
@@ -33,7 +32,7 @@ export async function POST(request: Request) {
       if (!keyId || !keySecret) {
         throw new DomainError(
           "RAZORPAY_CREDENTIALS_MISSING",
-          "Razorpay key id and secret are not set.",
+          "Online payment is not available right now. Please contact the shop.",
         )
       }
 
@@ -53,8 +52,7 @@ export async function POST(request: Request) {
         channel: "online",
       })
 
-      const rzp = await createRazorpayOrder(order.totalPaise, `KF-${order.orderId}`)
-      await attachGatewayOrder(order.orderId, rzp.id)
+      const rzp = await startOnlinePayment(order)
 
       return NextResponse.json(
         {

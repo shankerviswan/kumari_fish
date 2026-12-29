@@ -5,7 +5,7 @@ import { closePool, getPool } from "../../src/server/db";
 import { DomainError } from "../../src/server/errors";
 import { checkout } from "../../src/server/checkout";
 import { readOrderByToken } from "../../src/server/orderLink";
-import { countExpiredHolds } from "../../src/server/ops";
+import { countExpiredHolds, listOpsOrders } from "../../src/server/ops";
 import {
   reissueOrderLink,
   releaseAllExpiredHolds,
@@ -147,24 +147,29 @@ test("reissueOrderLink replaces the previous token and returns a working status 
   assert.equal(auditRow.rowCount, 1);
 });
 
-test("releaseAllExpiredHolds releases expired online and COD holds and restores stock", async () => {
+test("releaseAllExpiredHolds releases expired online holds, restores stock, and leaves COD waiting", async () => {
   const ids = await resetAndSeed();
   await getPool().query("UPDATE settings SET online_payments_enabled = true WHERE id = 1");
   const now = new Date();
   const onlineOrder = await checkout(guestOrder(ids, { channel: "online", now }));
   const codOrder = await checkout(guestOrder(ids, { channel: "cod", now }));
+  // A deadline saved before COD expiry was removed must be ignored and hidden.
+  await getPool().query(
+    "UPDATE orders SET hold_kind = 'cod', hold_until = $2 WHERE id = $1",
+    [codOrder.orderId, new Date(now.getTime() + 180 * 60 * 1000)],
+  );
+  const listed = await listOpsOrders();
+  assert.ok(listed.find((order) => order.id === onlineOrder.orderId)?.holdUntil);
+  assert.equal(listed.find((order) => order.id === codOrder.orderId)?.holdUntil, null);
 
   const beforeExpired = await countExpiredHolds(now);
   assert.equal(beforeExpired, 0);
 
-  // Jump 3 hours into the future (past both online and COD hold windows)
   const later = new Date(now.getTime() + 180 * 60 * 1000);
-  assert.equal(await countExpiredHolds(later), 2);
+  assert.equal(await countExpiredHolds(later), 1);
 
   const result = await releaseAllExpiredHolds(later);
-  assert.equal(result.onlineReleased, 1);
-  assert.equal(result.codReleased, 1);
-  assert.equal(result.totalReleased, 2);
+  assert.deepEqual(result, { onlineReleased: 1, totalReleased: 1 });
   assert.equal(await countExpiredHolds(later), 0);
 
   const statuses = await getPool().query<{ id: number; status: string }>(
@@ -173,13 +178,13 @@ test("releaseAllExpiredHolds releases expired online and COD holds and restores 
   );
   assert.deepEqual(
     statuses.rows.map((r) => r.status),
-    ["Cancelled", "Cancelled"],
+    ["Cancelled", "AwaitingConfirmation"],
   );
 
   const stock = await getPool().query<{ reserved: number; committed: number }>(
     `SELECT reserved, committed FROM variants WHERE id = $1`,
     [ids.nethili250],
   );
-  assert.equal(Number(stock.rows[0]?.reserved), 0);
+  assert.equal(Number(stock.rows[0]?.reserved), 1);
   assert.equal(Number(stock.rows[0]?.committed), 0);
 });

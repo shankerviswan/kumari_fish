@@ -75,7 +75,6 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
 
   const settings = await client.query<{
     online_hold_minutes: number;
-    cod_hold_minutes: number;
     discount_cap_paise: number;
     open_order_link_days: number;
     online_payments_enabled: boolean;
@@ -83,7 +82,7 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
     courier_charge_paise: number;
     courier_free_above_paise: number;
   }>(
-    `SELECT online_hold_minutes, cod_hold_minutes, discount_cap_paise, open_order_link_days,
+    `SELECT online_hold_minutes, discount_cap_paise, open_order_link_days,
             online_payments_enabled, courier_enabled, courier_charge_paise, courier_free_above_paise
      FROM settings WHERE id = 1`,
   );
@@ -221,21 +220,14 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
     }
   }
 
-  const returning = await isReturningCustomer(client, input.phone);
-  const codReturning = input.channel === "cod" && returning;
-  const status = input.channel === "online" ? "PendingPayment" : codReturning ? "Confirmed" : "AwaitingConfirmation";
-  const paymentStatus = input.channel === "online" ? "Pending" : "Unpaid";
-  const holdKind = input.channel === "online" ? "online" : codReturning ? "none" : "cod";
-  const holdMinutes = input.channel === "online" ? config.online_hold_minutes : config.cod_hold_minutes;
-  const requestedHold = new Date(now.getTime() + holdMinutes * 60_000);
-  const holdUntil =
-    holdKind === "none"
-      ? null
-      : slot
-        ? requestedHold < slot.cutoff_at
-          ? requestedHold
-          : slot.cutoff_at
-        : requestedHold;
+  // Every COD order waits, with no expiry, until staff confirm or cancel it. Only online holds have a deadline.
+  const online = input.channel === "online";
+  const status = online ? "PendingPayment" : "AwaitingConfirmation";
+  const paymentStatus = online ? "Pending" : "Unpaid";
+  const holdKind = online ? "online" : "none";
+  const requestedHold = new Date(now.getTime() + config.online_hold_minutes * 60_000);
+  const onlineHold = slot && slot.cutoff_at < requestedHold ? slot.cutoff_at : requestedHold;
+  const holdUntil = online ? onlineHold : null;
 
   const inserted = await client.query<{ id: number }>(
     `INSERT INTO orders (
@@ -322,17 +314,6 @@ async function checkoutInTx(client: pg.PoolClient, input: CheckoutInput & { phon
         orderId,
         orderLineId: lineRow.rows[0].id,
       });
-      if (codReturning) {
-        await applyInventory(client, {
-          variantId: component.variantId,
-          type: "confirm",
-          quantity: component.quantity,
-          reason: "returning COD customer confirmed at checkout",
-          actor: "system",
-          orderId,
-          orderLineId: lineRow.rows[0].id,
-        });
-      }
     }
   }
 
@@ -486,14 +467,6 @@ async function countSlotOrders(client: pg.PoolClient, slotId: number): Promise<n
     [slotId],
   );
   return Number(result.rows[0].count);
-}
-
-async function isReturningCustomer(client: pg.PoolClient, phone: string): Promise<boolean> {
-  const result = await client.query<{ exists: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM orders WHERE phone = $1 AND status = 'Delivered') AS exists`,
-    [phone],
-  );
-  return result.rows[0].exists;
 }
 
 export async function comboIsAvailable(comboId: number): Promise<boolean> {

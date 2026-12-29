@@ -637,8 +637,6 @@ export function OrdersDispatchView({
       })
       const data = (await response.json()) as {
         error?: string
-        onlineReleased?: number
-        codReleased?: number
         totalReleased?: number
       }
       if (!response.ok) {
@@ -649,14 +647,12 @@ export function OrdersDispatchView({
         return
       }
       const total = data.totalReleased ?? 0
-      const online = data.onlineReleased ?? 0
-      const cod = data.codReleased ?? 0
       setHoldsNotice({
         tone: "ok",
         message:
           total === 0
             ? "No expired holds to release right now."
-            : `Released ${total} expired ${total === 1 ? "hold" : "holds"} (${online} online, ${cod} COD).`,
+            : `Released ${total} expired online ${total === 1 ? "hold" : "holds"}.`,
       })
       router.refresh()
     } catch {
@@ -1555,9 +1551,7 @@ export function OrdersDispatchView({
                         <span>{order.slotName}</span>
                       </span>
                     ) : null}
-                    {(order.status === "PendingPayment" ||
-                      order.status === "AwaitingConfirmation") &&
-                    order.holdUntil ? (
+                    {order.status === "PendingPayment" && order.holdUntil ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-turmeric/40 bg-secondary px-2.5 py-0.5 text-xs font-semibold text-ink">
                         <ClockIcon className="size-3 text-ink/70" aria-hidden="true" />
                         <span>Hold until {formatOrderTime(order.holdUntil)}</span>

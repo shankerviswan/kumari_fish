@@ -16,12 +16,6 @@ const budgetBands = [
   { id: "under750", maxPaise: 75000, label: "Under ₹750", note: "Family value" },
 ] as const
 
-const sampleReviews = [
-  { area: "Nagercoil", author: "Kavitha R.", dish: "Nethili Karuvadu", text: "Zero sand in the Nethili and packed neatly without smell." },
-  { area: "Marthandam", author: "Priya S.", dish: "Vanjaram Fish Oorugai", text: "Tastes just like homemade Kanyakumari oorugai. No oil leakage in transit." },
-  { area: "Thuckalay", author: "Aravind K.", dish: "Nethili Karuvadu", text: "The pack arrived sealed, and the fish was dry and clean." },
-]
-
 const processPhotos = [
   "/catalogue/process-coast-catch.jpg",
   "/catalogue/process-raised-rack.jpg",
@@ -29,10 +23,6 @@ const processPhotos = [
 ] as const
 
 type CategoryId = "all" | "karuvadu" | "oorugai" | "combos"
-
-function labelOr(value: string | undefined, fallback: string) {
-  return value && value !== "nav.decrease" && value !== "nav.increase" ? value : fallback
-}
 
 export function HomeView({
   locale,
@@ -240,23 +230,23 @@ export function HomeView({
             </li>
           ))}
         </ol>
-        <div className="flex flex-col gap-3 border-t border-border pt-4">
-          <h3 className="text-xs font-bold tracking-wider text-muted-foreground uppercase">Sample reviews</h3>
-          <div className="flex gap-3 overflow-x-auto no-scrollbar">
-            {sampleReviews.map((review) => (
-              <blockquote key={review.author} className="flex w-[280px] shrink-0 flex-col gap-2 rounded-xl border border-border bg-background/70 p-4 text-sm">
-                <span className="self-start rounded-full border border-turmeric/50 bg-secondary px-2.5 py-0.5 text-[11px] font-bold text-ink">{review.dish}</span>
-                <p className="leading-relaxed text-ink">“{review.text}”</p>
-                <footer className="text-xs font-bold text-muted-foreground">{review.author} · {review.area}</footer>
-              </blockquote>
-            ))}
-          </div>
-        </div>
       </section>
 
       <section id="delivery" className="flex flex-col gap-4 rounded-2xl border-2 border-border bg-card p-5 md:p-6">
         <h2 className="text-xl font-bold text-ink">{text["home.deliveryTitle"]}</h2>
-        <p className="text-sm text-muted-foreground">{text["home.freeAbove"]} {formatRupees(freeAbovePaise)}</p>
+        {copy.courierEnabled ? (
+          <p className="text-sm text-muted-foreground">
+            {text["home.courierDelivery"]}: {copy.courierChargePaise > 0 ? formatRupees(copy.courierChargePaise) : "Free"}
+            {copy.courierChargePaise > 0 && copy.courierFreeAbovePaise > 0
+              ? ` · ${text["home.freeAbove"]} ${formatRupees(copy.courierFreeAbovePaise)}`
+              : null}
+          </p>
+        ) : null}
+        {freeAbovePaise > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {text["home.localDelivery"]}: {text["home.freeAbove"]} {formatRupees(freeAbovePaise)}
+          </p>
+        ) : null}
         <p className="text-sm text-muted-foreground">{copy.address}</p>
         <p className="text-sm text-muted-foreground">{copy.orderHours}</p>
         {deliveryWhatsappHref ? (
@@ -418,8 +408,8 @@ function ProductCard({
         {variant && !soldOut && quantity > 0 ? (
           <QuantityStepper
             quantity={quantity}
-            decreaseLabel={labelOr(copy.text["nav.decrease"], "Decrease quantity")}
-            increaseLabel={labelOr(copy.text["nav.increase"], "Increase quantity")}
+            decreaseLabel={copy.text["nav.decrease"]}
+            increaseLabel={copy.text["nav.increase"]}
             onChange={(next) => cart.setQuantity(`variant-${variant.id}`, next)}
           />
         ) : null}
@@ -472,8 +462,8 @@ function ComboCard({ copy, combo }: { copy: StoreCopy; combo: ComboCard }) {
         ) : (
           <QuantityStepper
             quantity={quantity}
-            decreaseLabel={labelOr(copy.text["nav.decrease"], "Decrease quantity")}
-            increaseLabel={labelOr(copy.text["nav.increase"], "Increase quantity")}
+            decreaseLabel={copy.text["nav.decrease"]}
+            increaseLabel={copy.text["nav.increase"]}
             onChange={(next) => cart.setQuantity(`combo-${combo.id}`, next)}
           />
         )}

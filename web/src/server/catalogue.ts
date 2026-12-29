@@ -1,5 +1,6 @@
 import { formatRupees } from "../lib/money";
 import { getPool } from "./db";
+import { storeText, textKeys } from "./storeText";
 
 export { formatRupees };
 
@@ -62,61 +63,6 @@ export type ProductDetail = ProductCard & {
   cutoffAt: Date | null;
 };
 
-const textKeys = [
-  "home.deliveryStrip",
-  "home.orderBefore",
-  "home.checkArea",
-  "home.heroTitle",
-  "home.heroBody",
-  "home.shopNow",
-  "home.productsTitle",
-  "home.productsNote",
-  "home.viewDetails",
-  "home.forSize",
-  "home.add",
-  "home.outOfStock",
-  "home.combosTitle",
-  "home.combosNote",
-  "home.youSave",
-  "home.packTitle",
-  "home.pack1",
-  "home.pack2",
-  "home.pack3",
-  "home.deliveryTitle",
-  "home.freeAbove",
-  "home.pinLabel",
-  "home.pinCheck",
-  "home.pinChoose",
-  "home.pinYes",
-  "home.pinNo",
-  "home.pinLocalityNo",
-  "home.whatsapp",
-  "nav.cart",
-  "nav.viewCart",
-  "nav.items",
-  "nav.decrease",
-  "nav.increase",
-  "footer.home",
-  "footer.delivery",
-  "footer.contact",
-  "footer.faq",
-  "footer.refund",
-  "footer.privacy",
-  "footer.terms",
-  "product.back",
-  "product.inStock",
-  "product.packSize",
-  "product.deliverQuestion",
-  "product.whatsapp",
-  "product.ingredients",
-  "product.salt",
-  "product.shelf",
-  "product.prepare",
-  "product.packing",
-  "product.add",
-  "product.cutoff",
-] as const;
-
 export async function loadStore(locale: Locale): Promise<StoreCopy> {
   const settings = await getPool().query<{
     brand_name: string;
@@ -142,7 +88,7 @@ export async function loadStore(locale: Locale): Promise<StoreCopy> {
   for (const key of textKeys) {
     const rows = strings.rows.filter((row) => row.string_key === key);
     const chosen = rows.find((row) => row.locale === locale) ?? rows.find((row) => row.locale === "en");
-    text[key] = chosen?.value ?? key;
+    text[key] = chosen?.value ?? storeText[key];
   }
   const row = settings.rows[0];
   return {

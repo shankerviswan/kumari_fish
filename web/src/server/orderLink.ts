@@ -30,10 +30,24 @@ export type OrderStatusLine = {
   sizeLabel: string | null;
 };
 
+/** "open" can still be paid, "ended" means the hold ran out, null means online payment does not apply. */
+export type PaymentWindow = "open" | "ended" | null;
+
+export function paymentWindowFor(
+  order: { status: string; channel: string | null; hold_until: Date | null; gateway_order_id: string | null },
+  now: Date,
+): PaymentWindow {
+  if (order.status !== "PendingPayment" || order.channel !== "online") return null;
+  if (!order.hold_until || order.hold_until <= now) return "ended";
+  return order.gateway_order_id ? "open" : null;
+}
+
 export type OrderStatusPayload = {
   orderId: number;
   status: string;
   paymentStatus: string;
+  paymentWindow: PaymentWindow;
+  holdUntil: Date | null;
   totalPaise: number;
   deliveryPaise: number;
   expiresAt: Date;
@@ -81,9 +95,11 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
     tracking_partner: string | null;
     tracking_number: string | null;
     slot_name: string | null;
+    hold_until: Date | null;
+    gateway_order_id: string | null;
   }>(
     `SELECT t.order_id, t.expires_at, o.status, o.payment_status, o.total_paise, o.delivery_paise,
-            o.customer_name, o.phone, o.channel,
+            o.customer_name, o.phone, o.channel, o.hold_until, o.gateway_order_id,
             o.delivery_mode, o.delivery_pin, o.delivery_locality, o.delivery_city, o.delivery_state,
             o.street_address, o.landmark, o.packing_note, o.tracking_partner, o.tracking_number,
             s.name AS slot_name
@@ -120,6 +136,9 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
     orderId: row.order_id,
     status: row.status,
     paymentStatus: row.payment_status,
+    paymentWindow: paymentWindowFor(row, now),
+    // Older COD orders may still have a hold deadline saved. COD orders no longer expire.
+    holdUntil: row.channel === "online" ? row.hold_until : null,
     totalPaise: row.total_paise,
     deliveryPaise: row.delivery_paise,
     expiresAt: row.expires_at,

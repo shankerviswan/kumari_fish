@@ -11,7 +11,7 @@ Home and Product follow the Harbour Morning exports in `design/design-reference`
 - **Checkout:** Accepted. Harbour Morning layout at `/[locale]/checkout`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-checkout.md`. Offers Razorpay online payment alongside COD when Razorpay env keys are set; falls back to COD-only otherwise. The server still prices the order.
 - **Order status:** Accepted. Harbour Morning layout at `/[locale]/orders/[token]`. Plan: `docs/superpowers/plans/2026-12-17-harbour-morning-order-status.md`.
 - **Policies & Support:** Harbour Morning `v1/` page at `/[locale]/policies` with desktop sticky quick-jump sidebar, mobile anchor pills, and sections for Delivery Policy, Freshness & Refunds, FAQ accordion, Contact & Shop Location, Privacy Policy, and Terms of Service backed by `loadStore()` and DB zone/locality data. All 6 `StoreShell` footer links now route to `/[locale]/policies#<section>`.
-- **Staff Ops Dashboard (`/ops`):** Custom Harbour Morning staff console backed by Payload `Users` session auth (`owner` / `staff`) with `/ops/login`, `/ops` Overview (clickable KPIs, recent orders, low-stock alerts), `/ops/orders` (Active Queue vs Completed & Cancelled, inline cancel stock disposition, refund/review resolution, order-link re-issue, and manual expired-hold release), `/ops/products` (inline price/stock via `apply_inventory`, add/edit product, media upload via `/api/media`, combos), and `/ops/settings` (Delivery Slots, Zones & PINs, Shop Details). Cron endpoint `POST /api/cron/release-holds` (protected by `CRON_SECRET`) releases expired online and COD holds.
+- **Staff Ops Dashboard (`/ops`):** Custom Harbour Morning staff console backed by Payload `Users` session auth (`owner` / `staff`) with `/ops/login`, `/ops` Overview (clickable KPIs, recent orders, low-stock alerts), `/ops/orders` (Active Queue vs Completed & Cancelled, inline cancel stock disposition, refund/review resolution, order-link re-issue, and manual expired-hold release), `/ops/products` (inline price/stock via `apply_inventory`, add/edit product, media upload via `/api/media`, combos), and `/ops/settings` (Delivery Slots, Zones & PINs, Shop Details). Cron endpoint `POST /api/cron/release-holds` (protected by `CRON_SECRET`) releases expired online holds. COD holds do not expire.
 
 ## Delivery scope (do not confuse with UI)
 
@@ -30,10 +30,11 @@ Home and Product follow the Harbour Morning exports in `design/design-reference`
 - Sold-out stamp and “Back soon” chip on fully unavailable products
 - Product sold-out action: Notify me on WhatsApp
 - Also in the shop section title
-- Sample reviews, marked “Sample reviews” on the page
 - Sample area names, used only when no delivery localities are stored: Nagercoil, Marthandam, Thuckalay, Colachel, Suchindram
 
-Shop name, address, phone, hours, and FSSAI come from settings. The free-delivery amount comes from the zone. Product, combo, hero, and process photos use the 14 local JPEG files in `web/public/catalogue/`. Product cards show the other-locale name from `product_translations` when it differs.
+Shared screen text has English defaults in `web/src/server/storeText.ts`. A `ui_strings` row for the same key overrides the default. Claims the client still has to confirm are in `design/client-questions.md`.
+
+Shop name, address, phone, hours, and FSSAI come from settings. The courier charge and free-delivery amount come from settings, and the local free-delivery amount comes from the zone. Product, combo, hero, and process photos use the 14 local JPEG files in `web/public/catalogue/`. Product cards show the other-locale name from `product_translations` when it differs.
 
 ## Left as they are
 

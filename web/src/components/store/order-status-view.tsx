@@ -2,8 +2,10 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { formatRupees } from "@/lib/money"
+import { openRazorpayCheckout, type RazorpayPayment } from "@/lib/razorpay-checkout"
+import { markPaymentSubmitted, usePaymentSubmitted } from "@/lib/submitted-payment"
 import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { StoreCopy } from "@/server/catalogue"
 import type { OrderStatusPayload } from "@/server/orderLink"
@@ -47,7 +49,7 @@ export function timelineForStatus(status: string): OrderTimeline {
     return {
       kind: "steps",
       steps: [
-        { title: placed, detail: "Waiting for payment", state: "current" },
+        { title: placed, detail: "Waiting for payment confirmation", state: "current" },
         { title: packing, detail: "After payment is confirmed", state: "upcoming" },
         { title: dispatch, detail: "After packing", state: "upcoming" },
         { title: delivered, detail: "After the delivery run", state: "upcoming" },
@@ -116,10 +118,11 @@ export function timelineForStatus(status: string): OrderTimeline {
   }
 }
 
-function paymentLabel(channel: string | null, paymentStatus: string) {
+function paymentLabel(channel: string | null, paymentStatus: string, submitted: boolean) {
   if (channel === "cod") return paymentStatus === "Paid" ? "Cash on delivery · Collected" : "Cash on delivery"
   if (paymentStatus === "Paid") return "Paid online"
   if (paymentStatus === "Refunded") return "Refunded"
+  if (submitted) return "Payment not confirmed yet"
   if (paymentStatus === "Failed") return "Payment failed"
   return "Payment pending"
 }
@@ -133,13 +136,30 @@ export function OrderStatusView({
   locale,
   copy,
   order,
+  token,
+  payBy,
   message,
 }: {
   locale: string
   copy: StoreCopy
   order: OrderStatusPayload | null
+  token: string
+  payBy: string | null
   message: string
 }) {
+  const router = useRouter()
+  const submitted = usePaymentSubmitted(order?.orderId ?? null)
+  const [pollRun, setPollRun] = useState(0)
+  const [pollingDone, setPollingDone] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const onPollingDone = useCallback(() => setPollingDone(true), [])
+
+  function checkAgain() {
+    setPollingDone(false)
+    setPollRun((run) => run + 1)
+    router.refresh()
+  }
+
   if (!order) {
     return (
       <main className="mx-auto flex max-w-xl flex-col gap-4 px-4 py-8">
@@ -155,15 +175,47 @@ export function OrderStatusView({
   const timeline = timelineForStatus(order.status)
   const name = firstName(order.customerName)
   const whatsapp = buildWhatsappHref(copy.whatsappE164)
+  const payable = order.paymentWindow === "open"
+  const checkingPayment = submitted && !retrying
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 lg:max-w-7xl lg:gap-6 lg:px-8 lg:py-8">
-      {order.status === "PendingPayment" ? <PendingPaymentPoller /> : null}
-      <OrderStatusHero order={order} name={name} timeline={timeline} whatsapp={whatsapp} locale={locale} />
+      {/* A new key restarts polling. */}
+      {order.status === "PendingPayment" ? (
+        <PendingPaymentPoller
+          key={pollRun}
+          holdEndsAt={order.holdUntil?.getTime() ?? null}
+          onDone={onPollingDone}
+        />
+      ) : null}
+      <OrderStatusHero
+        order={order}
+        name={name}
+        timeline={timeline}
+        whatsapp={whatsapp}
+        locale={locale}
+        submitted={submitted}
+        retrying={retrying}
+        payNow={
+          payable && !checkingPayment ? (
+            <PayNow
+              token={token}
+              payBy={payBy}
+              shopName={copy.brandName}
+              onSubmitted={() => {
+                markPaymentSubmitted(order.orderId)
+                setRetrying(false)
+              }}
+              onCheckAgain={checkAgain}
+            />
+          ) : null
+        }
+        onRetry={payable && checkingPayment && pollingDone ? () => setRetrying(true) : null}
+      />
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_420px] lg:gap-8">
         <div className="flex min-w-0 flex-col gap-5">
           <OrderTimeline timeline={timeline} />
-          <OrderDetails order={order} />
+          <OrderDetails order={order} submitted={submitted} />
         </div>
         <OrderLines order={order} />
       </div>
@@ -172,20 +224,117 @@ export function OrderStatusView({
   )
 }
 
-function PendingPaymentPoller() {
+function PendingPaymentPoller({ holdEndsAt, onDone }: { holdEndsAt: number | null; onDone: () => void }) {
   const router = useRouter()
+
+  // Refresh once when the hold ends so Pay now does not stay on an open page.
+  useEffect(() => {
+    const wait = holdEndsAt === null ? 0 : holdEndsAt - Date.now()
+    if (wait <= 0) return
+    const id = window.setTimeout(() => router.refresh(), wait + 1000)
+    return () => window.clearTimeout(id)
+  }, [holdEndsAt, router])
 
   useEffect(() => {
     let attempts = 0
     const id = window.setInterval(() => {
       attempts += 1
       router.refresh()
-      if (attempts >= 8) window.clearInterval(id)
+      if (attempts >= 8) {
+        window.clearInterval(id)
+        onDone()
+      }
     }, 4000)
     return () => window.clearInterval(id)
-  }, [router])
+  }, [router, onDone])
 
   return null
+}
+
+function PayNow({
+  token,
+  payBy,
+  shopName,
+  onSubmitted,
+  onCheckAgain,
+}: {
+  token: string
+  payBy: string | null
+  shopName: string
+  onSubmitted: () => void
+  onCheckAgain: () => void
+}) {
+  const [opening, setOpening] = useState(false)
+  const [message, setMessage] = useState("")
+
+  async function onPay() {
+    setOpening(true)
+    setMessage("")
+    try {
+      const response = await fetch("/api/orders/pay", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token }),
+      })
+      if (!response.ok) {
+        const body = (await response.json()) as { message?: string }
+        setMessage(body.message ?? "Payment could not be opened. Please try again.")
+        // The order may have changed since this page loaded, for example paid in another tab.
+        onCheckAgain()
+        return
+      }
+      const payment = (await response.json()) as RazorpayPayment & { name: string; phone: string }
+      const result = await openRazorpayCheckout(payment, shopName, payment)
+      if (result === "submitted") onSubmitted()
+      onCheckAgain()
+    } catch {
+      setMessage("Payment could not be opened. Check your connection and try again.")
+    } finally {
+      setOpening(false)
+    }
+  }
+
+  return (
+    <>
+      {payBy ? <p className="text-xs font-bold text-ink tabular-nums">Pay by {payBy}</p> : null}
+      <button
+        type="button"
+        disabled={opening}
+        onClick={onPay}
+        className="inline-flex min-h-11 items-center justify-center rounded-full border-2 border-ink bg-turmeric px-6 text-xs font-bold text-ink hover:bg-turmeric/90 disabled:opacity-50"
+      >
+        {opening ? "Opening payment…" : "Pay now"}
+      </button>
+      {message ? <p role="alert" className="text-xs font-bold text-destructive">{message}</p> : null}
+    </>
+  )
+}
+
+// "submitted" means Razorpay reported a payment in this tab, so the text must never invite a second one.
+function pendingPaymentText(order: OrderStatusPayload, name: string | null, submitted: boolean, retrying: boolean) {
+  if (order.paymentWindow === "ended") {
+    return submitted
+      ? {
+          title: "Checking your payment",
+          detail: `Your payment is not confirmed yet. Please do not pay again. Check the status again shortly, or message the shop with order number ${order.orderId}.`,
+        }
+      : {
+          title: "Payment time has ended",
+          detail: "The payment time for this order has ended. If you have not paid, you can place a new order.",
+        }
+  }
+  if (submitted && !retrying) {
+    return {
+      title: "Checking your payment",
+      detail: "We are waiting for your payment to be confirmed. Please do not pay again. If this page has not changed in a minute, use Check payment status.",
+    }
+  }
+  return {
+    title: name ? `Payment pending, ${name}` : "Payment pending",
+    detail: submitted
+      ? "Your earlier payment is not confirmed yet. Pay again only if no money was debited."
+      : "This order is waiting for payment. After paying, use Check payment status if this page has not changed.",
+  }
 }
 
 function OrderStatusHero({
@@ -194,12 +343,20 @@ function OrderStatusHero({
   timeline,
   whatsapp,
   locale,
+  submitted,
+  retrying,
+  payNow,
+  onRetry,
 }: {
   order: OrderStatusPayload
   name: string | null
   timeline: OrderTimeline
   whatsapp: string | null
   locale: string
+  submitted: boolean
+  retrying: boolean
+  payNow: React.ReactNode
+  onRetry: (() => void) | null
 }) {
   const router = useRouter()
   const stopped = timeline.kind === "stopped"
@@ -208,20 +365,27 @@ function OrderStatusHero({
     order.status === "OutForDelivery" ||
     order.status === "Delivered" ||
     order.status === "FailedDelivery"
+  // The expiry job cancels unpaid orders after the hold ends, so this also covers a missed payment time.
+  const cancelledUnpaid = order.status === "Cancelled" && order.channel === "online" && order.paymentStatus === "Failed"
+  const pendingText = pendingPaymentText(order, name, submitted, retrying)
   const title = stopped
     ? timeline.title
     : pending
-      ? name ? `Payment pending, ${name}` : "Payment pending"
+      ? pendingText.title
       : name ? `Thank you, ${name}!` : "Thank you!"
   const detail = postDispatch
     ? "Need help with your order? Message us on WhatsApp."
-    : stopped
-      ? timeline.detail
-      : pending
-        ? "This order is waiting for payment."
-        : order.phone
-          ? <>We'll send packing and dispatch updates to <span className="font-bold text-ink tabular-nums">{order.phone}</span> on WhatsApp.</>
-          : "We'll send packing and dispatch updates on WhatsApp."
+    : cancelledUnpaid
+      ? submitted
+        ? `Your payment was not confirmed in time, so this order was cancelled. If money was debited, message the shop with order number ${order.orderId} before ordering again.`
+        : "This order was not paid, so it was cancelled. You can place a new order."
+      : stopped
+        ? timeline.detail
+        : pending
+          ? pendingText.detail
+          : whatsapp
+            ? "This page shows the latest status of your order. Save this link to check it again. For help, message us on WhatsApp."
+            : "This page shows the latest status of your order. Save this link to check it again."
 
   return (
     <section className="flex flex-col items-center gap-4 rounded-2xl border-2 border-ink bg-card p-5 text-center shadow-sm lg:flex-row lg:items-center lg:justify-between lg:p-8 lg:text-left">
@@ -251,13 +415,25 @@ function OrderStatusHero({
           <h1 className="font-heading text-2xl font-bold text-ink lg:text-3xl">{title}</h1>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{detail}</p>
           {pending ? (
-            <button
-              type="button"
-              onClick={() => router.refresh()}
-              className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full border-2 border-ink bg-turmeric px-4 text-xs font-bold text-ink hover:bg-turmeric/90"
-            >
-              Check payment status
-            </button>
+            <div className="mt-3 flex flex-col items-center gap-2 lg:items-start">
+              {payNow}
+              <button
+                type="button"
+                onClick={() => router.refresh()}
+                className="inline-flex min-h-11 items-center justify-center rounded-full border-2 border-ink bg-card px-4 text-xs font-bold text-ink"
+              >
+                Check payment status
+              </button>
+              {onRetry ? (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="inline-flex min-h-11 items-center justify-center px-2 text-xs font-bold text-ink underline"
+                >
+                  Payment did not go through? Try again
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </div>
@@ -310,8 +486,8 @@ function CheckIcon() {
   )
 }
 
-function OrderDetails({ order }: { order: OrderStatusPayload }) {
-  const pay = `${paymentLabel(order.channel, order.paymentStatus)} · ${formatRupees(order.totalPaise)}`
+function OrderDetails({ order, submitted }: { order: OrderStatusPayload; submitted: boolean }) {
+  const pay = `${paymentLabel(order.channel, order.paymentStatus, submitted)} · ${formatRupees(order.totalPaise)}`
   const isCourier = order.deliveryMode === "courier"
   const cityState = [order.deliveryCity, order.deliveryState].filter(Boolean).join(", ")
   const area = isCourier

@@ -332,8 +332,8 @@ export default async function PoliciesPage({ params }: { params: Promise<{ local
               <li className="flex items-start gap-2.5">
                 <span className="mt-2 size-1.5 shrink-0 rounded-full bg-turmeric" aria-hidden="true" />
                 <span>
-                  Your name, phone number, and delivery address are used solely to fulfil your order and send WhatsApp
-                  delivery updates.
+                  Your name, phone number, and delivery address are used solely to fulfil your order. Our staff may
+                  contact you by phone or WhatsApp about it.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
