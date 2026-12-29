@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
+import { deliveryAmountPaise, deliveryIsFree } from "@/lib/deliveryAmount"
 import { formatRupees } from "@/lib/money"
 import type { ProductCard, StoreCopy } from "@/server/catalogue"
 import { type CartItem, useCart } from "./cart-context"
@@ -68,6 +69,9 @@ export function CartView({
   const subtotal = cartSubtotalPaise(cart.items)
   const delivery = deliveryAmountPaise(subtotal, activeFreeAbovePaise, activeDeliveryChargePaise)
   const estimate = subtotal + (delivery ?? 0)
+  // A missing zone also arrives as a ₹0 threshold, so require a known delivery charge.
+  const showFreeDelivery =
+    activeFreeAbovePaise > 0 || (delivery != null && deliveryIsFree(subtotal, activeFreeAbovePaise))
   const offers = upsells
     .filter((product) => {
       const variant = product.variants.find((item) => item.sellable > 0)
@@ -92,7 +96,7 @@ export function CartView({
             {cart.count} {cart.count === 1 ? "item" : copy.text["nav.items"]}
           </p>
         </div>
-        {activeFreeAbovePaise > 0 ? (
+        {showFreeDelivery ? (
           <FreeDeliveryBanner subtotal={subtotal} freeAbovePaise={activeFreeAbovePaise} />
         ) : null}
       </section>
@@ -157,7 +161,7 @@ export function CartView({
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
             <div className="min-w-0">
               <p className="text-sm font-bold tabular-nums">{formatRupees(estimate)}</p>
-              {activeFreeAbovePaise > 0 ? (
+              {showFreeDelivery ? (
                 <p className="truncate text-[11px] text-turmeric">{freeDeliveryCopy(subtotal, activeFreeAbovePaise)}</p>
               ) : null}
             </div>
@@ -333,7 +337,7 @@ function BillSummary({
         <span className="text-right">
           {delivery == null ? (
             <span className="font-bold text-ink">Calculated at checkout</span>
-          ) : freeAbovePaise > 0 && subtotal > 0 && subtotal >= freeAbovePaise ? (
+          ) : deliveryIsFree(subtotal, freeAbovePaise) ? (
             <span className="font-bold text-ink">Free</span>
           ) : (
             <>
@@ -354,12 +358,6 @@ function BillSummary({
       ) : null}
     </section>
   )
-}
-
-function deliveryAmountPaise(subtotal: number, freeAbovePaise: number, deliveryChargePaise: number | null) {
-  if (deliveryChargePaise == null) return null
-  if (freeAbovePaise > 0 && subtotal > 0 && subtotal >= freeAbovePaise) return 0
-  return deliveryChargePaise
 }
 
 function freeDeliveryProgress(subtotal: number, freeAbovePaise: number) {
