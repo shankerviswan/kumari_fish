@@ -60,6 +60,10 @@ export type ProductDetail = ProductCard & {
   shelfLife: string | null;
   howToPrepare: string | null;
   packingNotes: string | null;
+  bones: string | null;
+  texture: string | null;
+  soak: string | null;
+  bestDishes: string | null;
   cutoffAt: Date | null;
 };
 
@@ -241,12 +245,20 @@ export async function getProduct(slug: string, locale: Locale): Promise<ProductD
     shelf_life: string | null;
     how_to_prepare: string | null;
     packing_notes: string | null;
+    bones: string | null;
+    texture: string | null;
+    soak: string | null;
+    best_dishes: string | null;
   }>(
     `SELECT COALESCE(loc.ingredients, en.ingredients) AS ingredients,
             COALESCE(loc.salt_note, en.salt_note) AS salt_note,
             COALESCE(loc.shelf_life, en.shelf_life) AS shelf_life,
             COALESCE(loc.how_to_prepare, en.how_to_prepare) AS how_to_prepare,
-            COALESCE(loc.packing_notes, en.packing_notes) AS packing_notes
+            COALESCE(loc.packing_notes, en.packing_notes) AS packing_notes,
+            COALESCE(loc.bones, en.bones) AS bones,
+            COALESCE(loc.texture, en.texture) AS texture,
+            COALESCE(loc.soak, en.soak) AS soak,
+            COALESCE(loc.best_dishes, en.best_dishes) AS best_dishes
      FROM products p
      JOIN product_translations en ON en.product_id = p.id AND en.locale = 'en'
      LEFT JOIN product_translations loc ON loc.product_id = p.id AND loc.locale = $2
@@ -264,6 +276,10 @@ export async function getProduct(slug: string, locale: Locale): Promise<ProductD
     shelfLife: row?.shelf_life ?? null,
     howToPrepare: row?.how_to_prepare ?? null,
     packingNotes: row?.packing_notes ?? null,
+    bones: row?.bones ?? null,
+    texture: row?.texture ?? null,
+    soak: row?.soak ?? null,
+    bestDishes: row?.best_dishes ?? null,
     cutoffAt: cutoff.rows[0]?.cutoff_at ?? null,
   };
 }

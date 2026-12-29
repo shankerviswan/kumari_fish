@@ -52,6 +52,11 @@ export const storeText = {
   "product.shelf": "Shelf life and storage",
   "product.prepare": "How to prepare",
   "product.packing": "Packing and licence",
+  "product.bones": "Bones",
+  "product.texture": "Texture",
+  "product.soak": "Soak",
+  "product.bestDishes": "Best dishes",
+  "product.perKg": "/ kg",
   "product.add": "Add to cart",
   "product.cutoff": "For local delivery, order before",
 } as const;

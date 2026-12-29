@@ -29,6 +29,10 @@ export type OpsProduct = {
   packingNotesEn: string | null;
   ingredientsEn: string | null;
   howToPrepareEn: string | null;
+  bonesEn: string | null;
+  textureEn: string | null;
+  soakEn: string | null;
+  bestDishesEn: string | null;
   /** Derived from whether any variant is sellable. Archived products stay listed in ops so they can be restored. */
   active: boolean;
   archived: boolean;
@@ -78,6 +82,10 @@ export async function listOpsProducts(): Promise<OpsProductsData> {
       packing_notes_en: string | null;
       ingredients_en: string | null;
       how_to_prepare_en: string | null;
+      bones_en: string | null;
+      texture_en: string | null;
+      soak_en: string | null;
+      best_dishes_en: string | null;
       archived: boolean;
     }>(
       `SELECT
@@ -94,7 +102,11 @@ export async function listOpsProducts(): Promise<OpsProductsData> {
         en.salt_note AS salt_note_en,
         en.packing_notes AS packing_notes_en,
         en.ingredients AS ingredients_en,
-        en.how_to_prepare AS how_to_prepare_en
+        en.how_to_prepare AS how_to_prepare_en,
+        en.bones AS bones_en,
+        en.texture AS texture_en,
+        en.soak AS soak_en,
+        en.best_dishes AS best_dishes_en
       FROM products p
       LEFT JOIN product_translations en ON en.product_id = p.id AND en.locale = 'en'
       LEFT JOIN product_translations ta ON ta.product_id = p.id AND ta.locale = 'ta'
@@ -201,6 +213,10 @@ export async function listOpsProducts(): Promise<OpsProductsData> {
       packingNotesEn: row.packing_notes_en,
       ingredientsEn: row.ingredients_en,
       howToPrepareEn: row.how_to_prepare_en,
+      bonesEn: row.bones_en,
+      textureEn: row.texture_en,
+      soakEn: row.soak_en,
+      bestDishesEn: row.best_dishes_en,
       active: variants.some((v) => v.sellable > 0),
       archived: row.archived,
       variants,
@@ -406,6 +422,10 @@ export async function createProductWithVariants(input: {
   packingNotesEn?: string;
   ingredientsEn?: string;
   howToPrepareEn?: string;
+  bonesEn?: string;
+  textureEn?: string;
+  soakEn?: string;
+  bestDishesEn?: string;
   variants: NewVariantInput[];
   actor: string;
 }): Promise<{ productId: number; slug: string }> {
@@ -488,8 +508,9 @@ export async function createProductWithVariants(input: {
     await client.query(
       `INSERT INTO product_translations (
          product_id, locale, name, summary, label,
-         ingredients, salt_note, shelf_life, how_to_prepare, packing_notes
-       ) VALUES ($1, 'en', $2, $3, $4, $5, $6, $7, $8, $9)`,
+         ingredients, salt_note, shelf_life, how_to_prepare, packing_notes,
+         bones, texture, soak, best_dishes
+       ) VALUES ($1, 'en', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
         productId,
         nameEn,
@@ -500,6 +521,10 @@ export async function createProductWithVariants(input: {
         cleanOptionalText(input.shelfLifeEn),
         cleanOptionalText(input.howToPrepareEn),
         cleanOptionalText(input.packingNotesEn),
+        cleanOptionalText(input.bonesEn),
+        cleanOptionalText(input.textureEn),
+        cleanOptionalText(input.soakEn),
+        cleanOptionalText(input.bestDishesEn),
       ],
     );
 
@@ -564,6 +589,10 @@ export async function updateProductDetails(input: {
   packingNotesEn?: string;
   ingredientsEn?: string;
   howToPrepareEn?: string;
+  bonesEn?: string;
+  textureEn?: string;
+  soakEn?: string;
+  bestDishesEn?: string;
   actor: string;
 }): Promise<{ productId: number; slug: string }> {
   if (!Number.isInteger(input.productId) || input.productId <= 0) {
@@ -611,8 +640,9 @@ export async function updateProductDetails(input: {
     await client.query(
       `INSERT INTO product_translations (
          product_id, locale, name, summary, label,
-         ingredients, salt_note, shelf_life, how_to_prepare, packing_notes
-       ) VALUES ($1, 'en', $2, $3, $4, $5, $6, $7, $8, $9)
+         ingredients, salt_note, shelf_life, how_to_prepare, packing_notes,
+         bones, texture, soak, best_dishes
+       ) VALUES ($1, 'en', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        ON CONFLICT (product_id, locale) DO UPDATE SET
          name = EXCLUDED.name,
          summary = EXCLUDED.summary,
@@ -621,7 +651,11 @@ export async function updateProductDetails(input: {
          salt_note = EXCLUDED.salt_note,
          shelf_life = EXCLUDED.shelf_life,
          how_to_prepare = EXCLUDED.how_to_prepare,
-         packing_notes = EXCLUDED.packing_notes`,
+         packing_notes = EXCLUDED.packing_notes,
+         bones = EXCLUDED.bones,
+         texture = EXCLUDED.texture,
+         soak = EXCLUDED.soak,
+         best_dishes = EXCLUDED.best_dishes`,
       [
         input.productId,
         nameEn,
@@ -632,6 +666,10 @@ export async function updateProductDetails(input: {
         cleanOptionalText(input.shelfLifeEn),
         cleanOptionalText(input.howToPrepareEn),
         cleanOptionalText(input.packingNotesEn),
+        cleanOptionalText(input.bonesEn),
+        cleanOptionalText(input.textureEn),
+        cleanOptionalText(input.soakEn),
+        cleanOptionalText(input.bestDishesEn),
       ],
     );
 
