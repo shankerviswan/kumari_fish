@@ -10,7 +10,7 @@ The storefront reads the business tables created by `web/db/migrations`. Those r
 | `zones`, `localities` | Where we deliver, the charge, and the free-delivery amount |
 | `slots` | The next cut-off shown on the product page |
 | `settings` | Shop name, address, phone, WhatsApp number, order hours, FSSAI line |
-| `ui_strings` | Shared screen text in English and Tamil |
+| `ui_strings` | Tamil screen text, and any English text that should replace the default in `web/src/server/storeText.ts` |
 
 Payload still owns only `users` and `media`. This milestone does not add a Payload product collection. Uploaded photography can move into Payload Media later. The sample pictures in `web/public/catalogue` are stand-ins.
 

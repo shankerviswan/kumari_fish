@@ -43,7 +43,7 @@ npm run dev
 DATABASE_URL='postgresql://poc@/kumari_test?host=/opt/projects/kumari_fish/poc/.pgsock&port=5433' npm test
 ```
 
-Tax figures in tests and the sample catalogue are fixtures. They are not a CA-approved billing method. The COD confirmation window is 3 hours and is capped by the slot cutoff. The order link lasts 30 days while the order is open and 7 days after delivery. Those are development examples stored in `settings`. How a customer recovers an expired link is still an open owner decision.
+Tax figures in tests and the sample catalogue are fixtures. They are not a CA-approved billing method. The order link lasts 30 days while the order is open and 7 days after delivery. Those are development examples stored in `settings`. COD orders wait without expiry until staff confirm or cancel them; the `cod_hold_minutes` column is unused. How a customer recovers an expired link is still an open owner decision.
 
 Online payments are off by default. Automated payment tests use a fake signed webhook. PoC check 5, a real Razorpay test-mode order, stays blocked until test credentials exist.
 
@@ -57,4 +57,4 @@ Required variables: `DATABASE_URL` (the Postgres plugin private URL), `PAYLOAD_S
 
 Create the first owner at `/admin`, then sign in at `/ops/login`. The catalogue is empty until products are added in `/ops/products`. Do not run `seed:catalogue` against a Railway database; that script only accepts `kumari` and `kumari_test`.
 
-Schedule a second Railway service, or an external cron, to `POST /api/cron/release-holds` with `Authorization: Bearer $CRON_SECRET` every 5–10 minutes. The `/ops/orders` button releases expired holds by hand.
+Schedule a second Railway service, or an external cron, to `POST /api/cron/release-holds` with `Authorization: Bearer $CRON_SECRET` every 5–10 minutes to release expired online holds. The `/ops/orders` button releases them by hand.

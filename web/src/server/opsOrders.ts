@@ -1,7 +1,7 @@
 import { withTx } from "./db";
 import { DomainError } from "./errors";
 import { writeAudit } from "./inventory";
-import { releaseExpiredCodHolds, releaseExpiredOnlineHolds } from "./jobs";
+import { releaseExpiredOnlineHolds } from "./jobs";
 import { hashToken, newOrderToken } from "./orderLink";
 import { lockOrder } from "./transitions";
 
@@ -197,14 +197,8 @@ export async function updateOrderTracking(input: {
 
 export async function releaseAllExpiredHolds(now = new Date()): Promise<{
   onlineReleased: number;
-  codReleased: number;
   totalReleased: number;
 }> {
   const onlineReleased = await releaseExpiredOnlineHolds(now);
-  const codReleased = await releaseExpiredCodHolds(now);
-  return {
-    onlineReleased,
-    codReleased,
-    totalReleased: onlineReleased + codReleased,
-  };
+  return { onlineReleased, totalReleased: onlineReleased };
 }

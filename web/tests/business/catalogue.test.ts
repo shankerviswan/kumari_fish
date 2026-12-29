@@ -1,8 +1,9 @@
 import "./testEnv"
 import assert from "node:assert/strict"
 import { after, test } from "node:test"
-import { deliveryCovers, listCatalogue, localitiesForPin } from "../../src/server/catalogue"
+import { deliveryCovers, listCatalogue, loadStore, localitiesForPin } from "../../src/server/catalogue"
 import { closePool, getPool } from "../../src/server/db"
+import { storeText, textKeys } from "../../src/server/storeText"
 import { resetAndSeed } from "./seed"
 
 after(async () => {
@@ -58,4 +59,24 @@ test("an active combo with no components is unavailable", async () => {
   )
   const catalogue = await listCatalogue("en")
   assert.equal(catalogue.combos.find((combo) => combo.id === comboId)?.available, false)
+})
+
+test("store text uses the built-in English until a ui_strings row overrides it", async () => {
+  await resetAndSeed()
+  await getPool().query("DELETE FROM ui_strings")
+  const empty = await loadStore("en")
+  assert.deepEqual(Object.keys(empty.text).sort(), [...textKeys].sort())
+  for (const [key, value] of Object.entries(empty.text)) {
+    assert.ok(value.trim(), `${key} has no text`)
+    assert.notEqual(value, key)
+  }
+
+  await getPool().query(
+    `INSERT INTO ui_strings (string_key, locale, value) VALUES ('footer.refund', 'en', 'Returns and refunds')`,
+  )
+  const overridden = await loadStore("en")
+  assert.equal(overridden.text["footer.refund"], "Returns and refunds")
+  assert.equal(overridden.text["home.productsTitle"], storeText["home.productsTitle"])
+  const tamil = await loadStore("ta")
+  assert.equal(tamil.text["footer.refund"], "Returns and refunds")
 })

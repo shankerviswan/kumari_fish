@@ -4,6 +4,8 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { formatRupees } from "@/lib/money"
+import { openRazorpayCheckout, type RazorpayPayment } from "@/lib/razorpay-checkout"
+import { markPaymentSubmitted } from "@/lib/submitted-payment"
 import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { StoreCopy } from "@/server/catalogue"
 import { cartSubtotalPaise, packingNoteKey } from "./cart-view"
@@ -18,59 +20,6 @@ type PaymentMode = "ONLINE" | "COD"
 type CheckoutLine =
   | { kind: "variant"; variantId: number; quantity: number }
   | { kind: "combo"; comboId: number; quantity: number }
-
-type RazorpayCheckoutPayload = {
-  keyId: string
-  orderId: string
-  amountPaise: number
-}
-
-type RazorpayOptions = {
-  key: string
-  amount: number
-  currency: string
-  name: string
-  order_id: string
-  prefill: { name: string; contact: string }
-  handler: () => void
-  modal: { ondismiss: () => void }
-}
-
-type RazorpayInstance = { open: () => void }
-type RazorpayConstructor = new (options: RazorpayOptions) => RazorpayInstance
-
-declare global {
-  interface Window {
-    Razorpay?: RazorpayConstructor
-  }
-}
-
-function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
-  if (window.Razorpay) return Promise.resolve(window.Razorpay)
-  return new Promise((resolve, reject) => {
-    const src = "https://checkout.razorpay.com/v1/checkout.js"
-    const existing = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`)
-    const script = existing ?? document.createElement("script")
-    const onLoad = () => {
-      if (window.Razorpay) resolve(window.Razorpay)
-      else {
-        script.remove()
-        reject(new Error("Razorpay Checkout failed to initialize."))
-      }
-    }
-    const onError = () => {
-      script.remove()
-      reject(new Error("Could not load Razorpay Checkout."))
-    }
-    script.addEventListener("load", onLoad, { once: true })
-    script.addEventListener("error", onError, { once: true })
-    if (!existing) {
-      script.src = src
-      script.async = true
-      document.body.appendChild(script)
-    }
-  })
-}
 
 export function CheckoutView({
   locale,
@@ -108,7 +57,6 @@ export function CheckoutView({
   const [slotId, setSlotId] = useState(String(slots[0]?.id ?? ""))
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("COD")
   const [message, setMessage] = useState("")
-  const [pendingPaymentUrl, setPendingPaymentUrl] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const pinEditedRef = useRef(false)
   const localityRequestIdRef = useRef(0)
@@ -276,7 +224,6 @@ export function CheckoutView({
     event.preventDefault()
     if (cannotPlace) return
     setMessage("")
-    setPendingPaymentUrl(null)
     const lines = cart.items.flatMap<CheckoutLine>((item) => {
       if (item.key.startsWith("variant-")) {
         return [{ kind: "variant", variantId: Number(item.key.slice("variant-".length)), quantity: item.quantity }]
@@ -328,58 +275,23 @@ export function CheckoutView({
       })
       const body = (await response.json()) as {
         message?: string
+        orderId?: number
         token?: string
-        razorpay?: RazorpayCheckoutPayload
+        razorpay?: RazorpayPayment
       }
       if (!response.ok || !body.token) {
         setMessage(body.message ?? "The order could not be placed.")
         return
       }
-      const orderUrl = `/${locale}/orders/${body.token}`
-      const finishToOrder = () => {
-        cart.items.forEach((item) => cart.setQuantity(item.key, 0))
-        window.sessionStorage.removeItem(packingNoteKey)
-        router.push(orderUrl)
+      if (body.razorpay) {
+        // The order already exists, so every outcome leads to its page, where Pay now is available.
+        // Staying here would let Place order create a second order.
+        const result = await openRazorpayCheckout(body.razorpay, copy.brandName, { name, phone }).catch(() => null)
+        if (result === "submitted" && body.orderId) markPaymentSubmitted(body.orderId)
       }
-      if (effectivePaymentMode === "ONLINE" && body.razorpay) {
-        const razorpayPayload = body.razorpay
-        try {
-          const Razorpay = await loadRazorpayCheckout()
-          await new Promise<void>((resolve) => {
-            let settled = false
-            const settle = () => {
-              if (settled) return
-              settled = true
-              resolve()
-            }
-            // Browser return never confirms payment; the signed webhook confirms it on the server.
-            new Razorpay({
-              key: razorpayPayload.keyId,
-              amount: razorpayPayload.amountPaise,
-              currency: "INR",
-              name: copy.brandName,
-              order_id: razorpayPayload.orderId,
-              prefill: { name, contact: phone },
-              handler: () => {
-                finishToOrder()
-                settle()
-              },
-              modal: {
-                ondismiss: () => {
-                  setPendingPaymentUrl(orderUrl)
-                  setMessage("Payment was not completed. Your order is awaiting payment.")
-                  settle()
-                },
-              },
-            }).open()
-          })
-        } catch {
-          setPendingPaymentUrl(orderUrl)
-          setMessage("Could not open Razorpay Checkout. Your order is awaiting payment.")
-        }
-        return
-      }
-      finishToOrder()
+      cart.items.forEach((item) => cart.setQuantity(item.key, 0))
+      window.sessionStorage.removeItem(packingNoteKey)
+      router.push(`/${locale}/orders/${body.token}`)
     } catch {
       setMessage("The order could not be placed.")
     } finally {
@@ -474,14 +386,6 @@ export function CheckoutView({
               {message ? (
                 <p ref={errorRef} role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   {message}
-                  {pendingPaymentUrl ? (
-                    <>
-                      {" "}
-                      <Link href={pendingPaymentUrl} className="font-bold underline">
-                        View order status
-                      </Link>
-                    </>
-                  ) : null}
                 </p>
               ) : null}
             </div>

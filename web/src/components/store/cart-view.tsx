@@ -111,8 +111,8 @@ export function CartView({
               <CartLine
                 key={item.key}
                 item={item}
-                decreaseLabel={labelOr(copy.text["nav.decrease"], "Decrease quantity")}
-                increaseLabel={labelOr(copy.text["nav.increase"], "Increase quantity")}
+                decreaseLabel={copy.text["nav.decrease"]}
+                increaseLabel={copy.text["nav.increase"]}
                 onQuantity={(quantity) => cart.setQuantity(item.key, quantity)}
               />
             ))}
@@ -370,8 +370,4 @@ function freeDeliveryProgress(subtotal: number, freeAbovePaise: number) {
 function freeDeliveryCopy(subtotal: number, freeAbovePaise: number) {
   if (freeAbovePaise <= 0 || (subtotal > 0 && subtotal >= freeAbovePaise)) return "Free delivery unlocked!"
   return `Add ${formatRupees(freeAbovePaise - subtotal)} more for free delivery`
-}
-
-function labelOr(value: string | undefined, fallback: string) {
-  return value && value !== "nav.decrease" && value !== "nav.increase" ? value : fallback
 }

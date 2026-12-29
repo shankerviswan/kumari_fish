@@ -50,12 +50,14 @@ export async function createRazorpayOrder(amountPaise: number, receipt: string):
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ amount: amountPaise, currency: "INR", receipt }),
+    signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
     throw new DomainError("RAZORPAY", `Razorpay order create failed with HTTP ${response.status}.`);
   }
-  const body = (await response.json()) as { id: string; amount: number };
-  return body;
+  const body = (await response.json()) as { id?: string; amount: number };
+  if (!body.id) throw new DomainError("RAZORPAY", "Razorpay order create returned no order id.");
+  return { id: body.id, amount: body.amount };
 }
 
 export function browserPaymentReturn(): { confirmed: false; message: string } {

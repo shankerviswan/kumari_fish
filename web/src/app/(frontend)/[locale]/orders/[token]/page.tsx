@@ -18,5 +18,26 @@ export default async function OrderStatusPage({ params }: { params: Promise<{ lo
     message = error instanceof DomainError ? error.message : "This order link is not valid."
   }
 
-  return <OrderStatusView locale={locale} copy={copy} order={order} message={message} />
+  return (
+    <OrderStatusView
+      locale={locale}
+      copy={copy}
+      order={order}
+      token={token}
+      payBy={order?.holdUntil ? formatPayBy(order.holdUntil) : null}
+      message={message}
+    />
+  )
+}
+
+// Formatted on the server so the text is the same before and after the page loads in the browser.
+function formatPayBy(holdUntil: Date) {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(holdUntil)
 }

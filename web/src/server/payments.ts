@@ -1,8 +1,8 @@
-import type pg from "pg";
-import { withTx } from "./db";
+import { getPool, withTx } from "./db";
 import { DomainError } from "./errors";
 import { writeAudit } from "./inventory";
-import { assertWebhookSignature } from "./razorpay";
+import { paymentWindowFor, readOrderByToken } from "./orderLink";
+import { assertWebhookSignature, createRazorpayOrder } from "./razorpay";
 import { lockOrder, transitionOrder } from "./transitions";
 
 type PaymentEntity = {
@@ -19,6 +19,9 @@ export async function attachGatewayOrder(orderId: number, gatewayOrderId: string
     if (order.status !== "PendingPayment") {
       throw new DomainError("PAYMENT", "A gateway order can only be attached while payment is pending.");
     }
+    if (order.gateway_order_id) {
+      throw new DomainError("PAYMENT", "This order already has a gateway order.");
+    }
     await client.query(`UPDATE orders SET gateway_order_id = $2 WHERE id = $1`, [orderId, gatewayOrderId]);
     await client.query(
       `UPDATE payment_attempts SET gateway_order_id = $2 WHERE order_id = $1 AND gateway_order_id IS NULL`,
@@ -27,22 +30,78 @@ export async function attachGatewayOrder(orderId: number, gatewayOrderId: string
   });
 }
 
-export async function retryOnlinePayment(orderId: number, now = new Date()): Promise<{ totalPaise: number }> {
-  return withTx(async (client) => {
-    const order = await lockOrder(client, orderId);
-    if (order.status !== "PendingPayment") {
-      throw new DomainError("PAYMENT", "This order is not waiting for payment.");
+// The order and its stock hold are saved before Razorpay is called, so a failed start must undo them.
+export async function startOnlinePayment(order: {
+  orderId: number;
+  totalPaise: number;
+}): Promise<{ id: string; amount: number }> {
+  try {
+    const gatewayOrder = await createRazorpayOrder(order.totalPaise, `KF-${order.orderId}`);
+    await attachGatewayOrder(order.orderId, gatewayOrder.id);
+    return gatewayOrder;
+  } catch (error) {
+    console.error(`Payment could not be started for order ${order.orderId}.`, error);
+    try {
+      await withTx((client) => transitionOrder(client, {
+        orderId: order.orderId,
+        to: "Cancelled",
+        actor: "system",
+        reason: "payment could not be started",
+        disposition: "hold",
+      }));
+    } catch (cancelError) {
+      // The hold expiry job still releases the stock later.
+      console.error(`Order ${order.orderId} could not be cancelled after the failed start.`, cancelError);
     }
-    if (!order.hold_until || order.hold_until <= now) {
-      throw new DomainError("HOLD", "The payment hold has expired.");
-    }
-    await client.query(
-      `INSERT INTO payment_attempts (order_id, gateway_order_id, amount_paise, status)
-       VALUES ($1, $2, $3, 'pending')`,
-      [orderId, order.gateway_order_id, order.total_paise],
+    throw new DomainError(
+      "PAYMENT_START",
+      "Payment could not be started. You have not been charged. Please try again.",
     );
-    return { totalPaise: order.total_paise };
-  });
+  }
+}
+
+export type PayableOrder = {
+  orderId: string;
+  amountPaise: number;
+  name: string;
+  phone: string;
+};
+
+// Reuses the gateway order made at checkout. A new one would orphan a payment made on the old one.
+export async function readPayableOrder(token: string, now = new Date()): Promise<PayableOrder> {
+  const { orderId } = await readOrderByToken(token, now);
+  const result = await getPool().query<{
+    status: string;
+    payment_status: string;
+    channel: string;
+    hold_until: Date | null;
+    gateway_order_id: string | null;
+    total_paise: number;
+    customer_name: string;
+    phone: string;
+  }>(
+    `SELECT status, payment_status, channel, hold_until, gateway_order_id, total_paise, customer_name, phone
+     FROM orders WHERE id = $1`,
+    [orderId],
+  );
+  const order = result.rows[0];
+  const paymentWindow = paymentWindowFor(order, now);
+  if (paymentWindow === "ended") {
+    throw new DomainError("HOLD", "The payment time for this order has ended. You can place a new order.");
+  }
+  if (paymentWindow !== "open" || !order.gateway_order_id) {
+    if (order.payment_status === "Paid") throw new DomainError("PAYMENT", "This order is already paid.");
+    if (order.status === "Cancelled") {
+      throw new DomainError("PAYMENT", "This order was cancelled. You can place a new order.");
+    }
+    throw new DomainError("PAYMENT", "This order cannot be paid online.");
+  }
+  return {
+    orderId: order.gateway_order_id,
+    amountPaise: order.total_paise,
+    name: order.customer_name,
+    phone: order.phone,
+  };
 }
 
 // Razorpay sends the event id in the x-razorpay-event-id header, not in the body.
@@ -94,7 +153,8 @@ export async function handleWebhook(
       }
       await client.query(
         `INSERT INTO payment_attempts (order_id, gateway_order_id, gateway_payment_id, amount_paise, status)
-         VALUES ($1, $2, $3, $4, 'failed')`,
+         VALUES ($1, $2, $3, $4, 'failed')
+         ON CONFLICT (gateway_payment_id) DO NOTHING`,
         [orderId, payment.order_id, payment.id, payment.amount],
       );
       return { duplicate: false as const, applied: true as const, outcome: "failed" as const };
@@ -122,9 +182,12 @@ export async function handleWebhook(
       return { duplicate: false as const, applied: true as const, outcome: "extra_capture" as const };
     }
 
+    // Razorpay can capture a payment it first reported as failed, so the attempt may already have a row.
     await client.query(
       `INSERT INTO payment_attempts (order_id, gateway_order_id, gateway_payment_id, amount_paise, status)
-       VALUES ($1, $2, $3, $4, 'paid')`,
+       VALUES ($1, $2, $3, $4, 'paid')
+       ON CONFLICT (gateway_payment_id) DO UPDATE
+       SET status = 'paid', amount_paise = EXCLUDED.amount_paise`,
       [orderId, payment.order_id, payment.id, payment.amount],
     );
 

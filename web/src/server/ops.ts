@@ -409,7 +409,8 @@ export async function listOpsOrders(limit = 100): Promise<OpsOrder[]> {
       unrefundedExtraCapturesCount: extras?.count ?? 0,
       unrefundedExtraCapturesPaise: extras?.totalPaise ?? 0,
       gatewayOrderId: row.gateway_order_id,
-      holdUntil: row.hold_until ? toIsoString(row.hold_until) : null,
+      // Older COD orders may still have a hold deadline saved. COD orders no longer expire.
+      holdUntil: row.hold_until && row.payment_mode === "online" ? toIsoString(row.hold_until) : null,
       createdAt: toIsoString(row.created_at),
       slotName: row.slot_name,
       lines: linesByOrderId.get(row.id) ?? [],
@@ -422,8 +423,7 @@ export async function countExpiredHolds(now = new Date()): Promise<number> {
   const result = await pool.query<{ count: number }>(
     `SELECT COUNT(*)::int AS count
      FROM orders
-     WHERE (status = 'PendingPayment' AND hold_kind = 'online' AND hold_until <= $1)
-        OR (status = 'AwaitingConfirmation' AND hold_kind = 'cod' AND hold_until <= $1)`,
+     WHERE status = 'PendingPayment' AND hold_kind = 'online' AND hold_until <= $1`,
     [now],
   );
   return Number(result.rows[0]?.count ?? 0);

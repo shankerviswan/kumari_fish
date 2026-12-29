@@ -61,13 +61,8 @@ export async function transitionOrder(
   if (input.to === "Confirmed" && order.channel === "online" && order.payment_status !== "Paid") {
     throw new DomainError("PAYMENT", "An online order is confirmed only after a verified capture.");
   }
-  if (input.to === "Confirmed" && order.status === "AwaitingConfirmation") {
-    if (order.hold_until && order.hold_until <= now) {
-      throw new DomainError("HOLD", "The confirmation window has closed.");
-    }
-    await moveComponents(client, order.id, "confirm", "order confirmed", input.actor);
-  }
-  if (input.to === "Confirmed" && order.status === "PendingPayment") {
+  // A waiting COD order can be confirmed at any time, even if an older one still has hold_until saved.
+  if (input.to === "Confirmed" && (order.status === "AwaitingConfirmation" || order.status === "PendingPayment")) {
     await moveComponents(client, order.id, "confirm", "order confirmed", input.actor);
   }
   if (input.to === "Confirmed" && order.status === "Cancelled") {

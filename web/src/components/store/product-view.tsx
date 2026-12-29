@@ -18,10 +18,6 @@ function productSoldOut(variants: { sellable: number }[]): boolean {
   return variants.length === 0 || variants.every((item) => item.sellable <= 0)
 }
 
-function labelOr(value: string | undefined, fallback: string) {
-  return value && value !== "nav.decrease" && value !== "nav.increase" ? value : fallback
-}
-
 export function ProductView({
   locale,
   copy,
@@ -149,7 +145,7 @@ export function ProductView({
                 </AccordionTrigger>
                 <AccordionContent className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
                   <p>
-                    Every pack is double-vacuum sealed to lock in aroma and keep moisture out, then delivered directly across our local Kanyakumari zones.
+                    Every pack is double-vacuum sealed to lock in aroma and keep moisture out. We send orders across India by courier, and deliver directly to selected Kanyakumari PIN codes.
                   </p>
                   <Link
                     href={`/${locale}/policies#refund`}
@@ -221,8 +217,8 @@ function RelatedCard({
         ) : (
           <QuantityStepper
             quantity={quantity}
-            decreaseLabel={labelOr(copy.text["nav.decrease"], "Decrease quantity")}
-            increaseLabel={labelOr(copy.text["nav.increase"], "Increase quantity")}
+            decreaseLabel={copy.text["nav.decrease"]}
+            increaseLabel={copy.text["nav.increase"]}
             onChange={(next) => cart.setQuantity(`variant-${variant.id}`, next)}
           />
         )}
@@ -346,8 +342,8 @@ function PurchaseBox({
       {variant && !soldOut && quantity > 0 ? (
         <QuantityStepper
           quantity={quantity}
-          decreaseLabel={labelOr(text["nav.decrease"], "Decrease quantity")}
-          increaseLabel={labelOr(text["nav.increase"], "Increase quantity")}
+          decreaseLabel={text["nav.decrease"]}
+          increaseLabel={text["nav.increase"]}
           onChange={(next) => cart.setQuantity(`variant-${variant.id}`, next)}
         />
       ) : null}

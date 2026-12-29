@@ -28,10 +28,6 @@ const categoryTitles: Record<ProductCategoryId, string> = {
   oorugai: "Fish Oorugai",
 }
 
-function labelOr(value: string | undefined, fallback: string) {
-  return value && value !== "nav.decrease" && value !== "nav.increase" ? value : fallback
-}
-
 function gramsFromLabel(label: string): number | null {
   const match = label.match(/(\d+)\s*g/i)
   return match ? Number(match[1]) : null
@@ -527,8 +523,8 @@ function ProductCard({
         {variant && !soldOut && quantity > 0 ? (
           <QuantityStepper
             quantity={quantity}
-            decreaseLabel={labelOr(copy.text["nav.decrease"], "Decrease quantity")}
-            increaseLabel={labelOr(copy.text["nav.increase"], "Increase quantity")}
+            decreaseLabel={copy.text["nav.decrease"]}
+            increaseLabel={copy.text["nav.increase"]}
             onChange={(next) => cart.setQuantity(`variant-${variant.id}`, next)}
           />
         ) : null}

@@ -4,9 +4,9 @@
 
 | From       | To         | Trigger                          | Notes                                      |
 |------------|------------|----------------------------------|--------------------------------------------|
-| Available  | Reserved   | Checkout / payment initiation    | Hold for configurable time (e.g. 15 min)  |
+| Available  | Reserved   | Checkout / payment initiation    | Online: configurable hold (e.g. 15 min). COD: until staff act |
 | Reserved   | Committed  | Order confirmed                  | COD confirmation or successful payment    |
-| Reserved   | Released   | Timeout / cancel / owner force-release | Stock becomes available again             |
+| Reserved   | Released   | Online timeout / cancel / owner force-release | Stock becomes available again             |
 | Committed  | Sold       | Order fulfilled / delivered      | Final state for successful order          |
 | Committed  | Released   | Cancellation after confirmation  | Only if items are still resaleable        |
 | Any        | Damaged    | Manual adjustment by owner/staff | Record reason                              |
@@ -32,13 +32,12 @@ Track on-hand, reserved and committed quantities per variant. Sellable stock is 
 | From            | To               | Trigger                     |
 |-----------------|------------------|-----------------------------|
 | —               | PendingPayment   | Customer completes checkout |
-| —               | AwaitingConfirmation | Eligible new COD customer places order |
-| —               | Confirmed        | Eligible returning COD customer places order; commit stock in the creation transaction |
+| —               | AwaitingConfirmation | Any COD order is placed |
 | Cancelled       | Confirmed        | Owner resolves late payment after reacquiring stock, slot and any coupon usage |
 | PendingPayment  | Confirmed        | Captured payment only       |
-| PendingPayment  | Cancelled        | Online hold expires         |
-| AwaitingConfirmation | Confirmed   | Owner confirms COD          |
-| AwaitingConfirmation | Cancelled   | Owner cancels / confirmation cut-off passes |
+| PendingPayment  | Cancelled        | Online hold expires, or the Razorpay order could not be created at checkout |
+| AwaitingConfirmation | Confirmed   | Owner/staff confirms COD, at any time |
+| AwaitingConfirmation | Cancelled   | Owner/staff cancels; stock and slot capacity are released |
 | FailedDelivery  | OutForDelivery   | Owner arranges redelivery   |
 | FailedDelivery  | Cancelled        | Owner cancels; returned stock marked resaleable or damaged |
 | Confirmed       | Packed           | Owner/staff marks packed    |
@@ -55,18 +54,18 @@ Track on-hand, reserved and committed quantities per variant. Sellable stock is 
 |----------|----------|----------------------------------|
 | Unpaid   | Pending  | Payment initiated (Razorpay)     |
 | Pending  | Paid     | Successful webhook / verification|
-| Pending  | Failed   | Hold expires without a verified capture |
+| Pending  | Failed   | Hold expires without a verified capture, or payment could not be started |
 | Failed   | Paid     | Verified late capture; evaluate for review |
 | Paid     | Refunded | Refund processed                 |
 
 **Rules**
-- Track each gateway payment attempt separately. A failed attempt leaves the order pending and its hold intact. Retry is available until expiry. Only a verified capture can confirm an online order.
+- Track each gateway payment attempt separately. A failed attempt leaves the order pending and its hold intact. Retry is available until expiry and reuses the same gateway order. A payment reported as failed can still be captured later under the same payment ID; its attempt then becomes paid. Only a verified capture can confirm an online order.
 - Deduplicate webhook deliveries by event ID and apply capture/refund effects once per gateway transaction. Verify the gateway order, amount and currency against the frozen order. Record additional verified captures separately for refund review. They must never confirm the order again or move stock again.
 - A failure event arriving after capture cannot downgrade a paid order. Mark a payment refunded only after the refund is confirmed.
 - Payment captured after cancellation or release: record it as Paid, set a `NeedsReview` flag, then allow the owner to reconfirm only if stock, an eligible slot and any required coupon usage can be reacquired atomically at the frozen price. If the original terms cannot be honored, resolve through a refund.
-- `AwaitingConfirmation` has its own configurable hold (for example, until the slot cut-off). The online payment hold timeout does not apply to it.
-- "New customer" for COD = a normalized phone number with no earlier `Delivered` order. Only new customers go to `AwaitingConfirmation`.
-- Expired holds are released by a scheduled job. Capture processing also checks the hold deadline under the same transaction lock, so a delayed expiry job cannot confirm an expired hold. Force-release cancels the order and releases its hold atomically.
+- `AwaitingConfirmation` does not expire. The order keeps its stock and slot until staff confirm or cancel it, even after the slot cut-off, and any deadline saved on an older COD order is ignored. A new order still cannot be placed after the slot cut-off. An online hold never runs past its slot cut-off.
+- Staff confirm every COD order. An earlier `Delivered` order on the same phone number does not skip `AwaitingConfirmation`.
+- Expired online holds are released by a scheduled job. Capture processing also checks the hold deadline under the same transaction lock, so a delayed expiry job cannot confirm an expired hold. Force-release cancels the order and releases its hold atomically.
 - Slot capacity is counted in orders. Slot capacity and coupon limits count non-cancelled orders and are checked in the same transaction as order creation.
 
 **COD extra states**  
@@ -84,5 +83,5 @@ PendingCollection → Collected / NotCollected
 5. Owner force-releases a reservation
 6. Product price or stock changes after an order snapshot is taken → snapshot wins
 7. Late captured payment (after cancel/release) is flagged `NeedsReview`, never lost
-8. Unconfirmed COD order is not expired by the online payment timeout
+8. Unconfirmed COD order never expires and can still be confirmed after the slot cut-off
 9. Slot and coupon limits hold under concurrent orders
