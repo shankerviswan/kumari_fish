@@ -509,6 +509,8 @@ function ProductEditorCard({
   const [newOnHand, setNewOnHand] = useState("10")
   const [savingNewSize, setSavingNewSize] = useState(false)
   const [newSizeFeedback, setNewSizeFeedback] = useState<Feedback>(null)
+  const [archiving, setArchiving] = useState(false)
+  const [archiveFeedback, setArchiveFeedback] = useState<Feedback>(null)
 
   useEffect(() => {
     setCategorySlug(product.categorySlug === "oorugai" ? "oorugai" : "karuvadu")
@@ -639,8 +641,57 @@ function ProductEditorCard({
     }
   }
 
+  async function handleArchiveChange(archived: boolean) {
+    if (archiving) return
+    const confirmed = window.confirm(
+      archived
+        ? `Archive ${product.nameEn}? It will leave the shop. Past orders stay, and you can restore it later.`
+        : `Restore ${product.nameEn} to the shop?`,
+    )
+    if (!confirmed) return
+    setArchiving(true)
+    setArchiveFeedback(null)
+    try {
+      const response = await fetch("/api/ops/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "setProductArchived",
+          productId: product.id,
+          archived,
+        }),
+      })
+      const data = (await response.json().catch(() => ({}))) as { error?: string }
+      if (!response.ok) {
+        setArchiveFeedback({
+          kind: "error",
+          message: data.error ?? `Could not update the product (HTTP ${response.status}).`,
+        })
+        return
+      }
+      setArchiveFeedback({
+        kind: "success",
+        message: archived ? `Archived ${product.nameEn}.` : `Restored ${product.nameEn}.`,
+      })
+      onSaved()
+    } catch {
+      setArchiveFeedback({
+        kind: "error",
+        message: "Network error while updating the product. Please try again.",
+      })
+    } finally {
+      setArchiving(false)
+    }
+  }
+
   return (
-    <article className="rounded-2xl border-2 border-border bg-card p-4 sm:p-5">
+    <article
+      className={
+        product.archived
+          ? "rounded-2xl border-2 border-dashed border-border bg-card/70 p-4 sm:p-5"
+          : "rounded-2xl border-2 border-border bg-card p-4 sm:p-5"
+      }
+    >
       <div className="flex flex-wrap items-start justify-between gap-3.5 border-b border-border pb-3.5">
         <div className="flex min-w-0 flex-1 items-start gap-3.5">
           <div className="size-16 shrink-0 overflow-hidden rounded-xl border border-border bg-background">
@@ -665,15 +716,21 @@ function ProductEditorCard({
               >
                 {categoryLabel(product.categorySlug)}
               </span>
-              <span
-                className={
-                  product.active
-                    ? "rounded-full border border-whatsapp/40 bg-whatsapp/15 px-2.5 py-0.5 text-[11px] font-bold text-ink"
-                    : "rounded-full border border-destructive/30 bg-destructive/10 px-2.5 py-0.5 text-[11px] font-bold text-destructive"
-                }
-              >
-                {product.active ? "In stock" : "All sold out"}
-              </span>
+              {product.archived ? (
+                <span className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] font-bold text-muted-foreground">
+                  Archived
+                </span>
+              ) : (
+                <span
+                  className={
+                    product.active
+                      ? "rounded-full border border-whatsapp/40 bg-whatsapp/15 px-2.5 py-0.5 text-[11px] font-bold text-ink"
+                      : "rounded-full border border-destructive/30 bg-destructive/10 px-2.5 py-0.5 text-[11px] font-bold text-destructive"
+                  }
+                >
+                  {product.active ? "In stock" : "All sold out"}
+                </span>
+              )}
             </div>
             {product.nameTa ? (
               <p className="text-xs font-medium text-muted-foreground">{product.nameTa}</p>
@@ -682,28 +739,56 @@ function ProductEditorCard({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setEditingDetails((prev) => !prev)
-            setDetailsFeedback(null)
-          }}
-          aria-expanded={editingDetails}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingDetails((prev) => !prev)
+              setDetailsFeedback(null)
+            }}
+            aria-expanded={editingDetails}
+            className={
+              editingDetails
+                ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-ink bg-secondary px-3.5 text-xs font-bold text-ink transition-colors"
+                : "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink"
+            }
+          >
+            <PencilIcon className="size-3.5" aria-hidden="true" />
+            <span>Edit details</span>
+            {editingDetails ? (
+              <ChevronUpIcon className="size-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDownIcon className="size-3.5" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            disabled={archiving}
+            onClick={() => handleArchiveChange(!product.archived)}
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink disabled:opacity-60"
+          >
+            {product.archived ? "Restore" : "Archive"}
+          </button>
+        </div>
+      </div>
+
+      {archiveFeedback ? (
+        <div
+          role={archiveFeedback.kind === "error" ? "alert" : "status"}
           className={
-            editingDetails
-              ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-ink bg-secondary px-3.5 text-xs font-bold text-ink transition-colors"
-              : "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-bold text-ink transition-colors hover:border-ink"
+            archiveFeedback.kind === "error"
+              ? "mt-3 flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive"
+              : "mt-3 flex items-center gap-2 rounded-xl border border-whatsapp/40 bg-whatsapp/15 px-3 py-2 text-xs font-semibold text-ink"
           }
         >
-          <PencilIcon className="size-3.5" aria-hidden="true" />
-          <span>Edit details</span>
-          {editingDetails ? (
-            <ChevronUpIcon className="size-3.5" aria-hidden="true" />
+          {archiveFeedback.kind === "error" ? (
+            <XCircleIcon className="size-3.5 shrink-0" aria-hidden="true" />
           ) : (
-            <ChevronDownIcon className="size-3.5" aria-hidden="true" />
+            <CheckCircle2Icon className="size-3.5 shrink-0" aria-hidden="true" />
           )}
-        </button>
-      </div>
+          <span>{archiveFeedback.message}</span>
+        </div>
+      ) : null}
 
       {/* Collapsible Edit Details Panel */}
       {editingDetails ? (
@@ -1244,19 +1329,28 @@ export function ProductsOpsView({
   const [creating, setCreating] = useState(false)
   const [createFeedback, setCreateFeedback] = useState<Feedback>(null)
 
+  const liveProducts = useMemo(
+    () => products.filter((product) => !product.archived),
+    [products],
+  )
+  const archivedProducts = useMemo(
+    () => products.filter((product) => product.archived),
+    [products],
+  )
+
   const lowStockCount = useMemo(() => {
     let count = 0
-    for (const product of products) {
+    for (const product of liveProducts) {
       for (const variant of product.variants) {
         if (variant.sellable <= 5) count += 1
       }
     }
     return count
-  }, [products])
+  }, [liveProducts])
 
   const filteredProducts = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
-    return products.filter((product) => {
+    return liveProducts.filter((product) => {
       if (onlyLowStock && !product.variants.some((variant) => variant.sellable <= 5)) {
         return false
       }
@@ -1268,7 +1362,7 @@ export function ProductsOpsView({
         product.categorySlug.toLowerCase().includes(trimmed)
       )
     })
-  }, [products, query, onlyLowStock])
+  }, [liveProducts, query, onlyLowStock])
 
   function handleNameEnChange(value: string) {
     setNameEn(value)
@@ -1405,7 +1499,7 @@ export function ProductsOpsView({
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-bold text-ink tabular-nums">
-              {products.length} {products.length === 1 ? "product" : "products"}
+              {liveProducts.length} {liveProducts.length === 1 ? "product" : "products"}
             </span>
             <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-bold text-ink tabular-nums">
               {combos.length} {combos.length === 1 ? "combo" : "combos"}
@@ -1770,7 +1864,7 @@ export function ProductsOpsView({
           <div>
             <h2 className="font-heading text-xl font-bold text-ink">Products &amp; Variants</h2>
             <p className="text-xs text-muted-foreground">
-              Edit details, add pack sizes, and adjust prices or on-hand counts.
+              Edit details, add pack sizes, adjust stock, or archive a product to take it off the shop.
             </p>
           </div>
           <div className="relative w-full sm:max-w-xs">
@@ -1803,8 +1897,10 @@ export function ProductsOpsView({
           <div className="rounded-2xl border-2 border-border bg-card px-6 py-10 text-center">
             <p className="font-heading text-lg font-bold text-ink">No matching products</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {products.length === 0
-                ? "Use Add Product above to add your first karuvadu or oorugai item."
+              {liveProducts.length === 0
+                ? archivedProducts.length > 0
+                  ? "Every product is archived. Restore one below, or add a new product."
+                  : "Use Add Product above to add your first karuvadu or oorugai item."
                 : onlyLowStock
                   ? "No products match the current low / sold-out filter."
                   : "Try clearing your search filter."}
@@ -1834,6 +1930,26 @@ export function ProductsOpsView({
           </div>
         )}
       </section>
+
+      {archivedProducts.length > 0 ? (
+        <section aria-label="Archived products" className="space-y-4">
+          <div>
+            <h2 className="font-heading text-xl font-bold text-ink">Archived</h2>
+            <p className="text-xs text-muted-foreground">
+              These products are hidden from the shop. Restore one to sell it again.
+            </p>
+          </div>
+          <div className="space-y-4">
+            {archivedProducts.map((product) => (
+              <ProductEditorCard
+                key={product.id}
+                product={product}
+                onSaved={() => router.refresh()}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* Combos Section */}
       <section aria-label="Ready-made combos" className="space-y-4">
