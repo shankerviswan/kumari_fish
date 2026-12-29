@@ -38,6 +38,7 @@ Shop name, address, phone, hours, and FSSAI come from settings. The courier char
 
 ## Left as they are
 
+- Home trust, after the delivery section, uses only saved shop settings: the shop name as its title, plus the non-blank address, phone, order hours, and FSSAI. The block is omitted when all four facts are blank. Unconfirmed process claims stay until the client answers `design/client-questions.md`.
 - Product keeps a single image (no gallery).
 - Product has no prep or cleaning chips.
 - Product has no curated “Pairs Well With”. “Also in the shop” lists up to four other catalogue products that have a sellable variant.
@@ -72,7 +73,8 @@ Phone Home product cards sit in a horizontal snap strip (~260px wide). From `md`
 - A search or budget with no match shows the empty message and Reset.
 - Sold-out sizes stay disabled. Fully sold-out products use the dashed card, stamp, and muted treatment.
 - An unknown PIN and a locality outside the zone keep their existing messages.
-- The shell cart bar is hidden when the cart is empty, and also on `/cart`, `/checkout`, and `/orders`. Checkout uses its own Place order bar on the phone; the desktop aside has the Place order button. The header cart control still opens `/cart`.
+- The product page now has a phone sticky Add to cart bar, hidden from `lg` up. It shows the selected size price and the same Add to cart, quantity stepper, or WhatsApp notify action as the in-page purchase box, which stays on both phone and desktop. The shell cart bar is hidden on the product page.
+- The shell cart bar is hidden when the cart is empty, and also on `/cart`, `/checkout`, `/orders`, and product pages (`/products/[slug]`). Checkout uses its own Place order bar on the phone; the desktop aside has the Place order button. The header cart control still opens `/cart`.
 - The delivering-to tile on order status shows the customer name, phone, street address, optional landmark, locality, and PIN when stored on the order. The slot name comes from `slots`. Line size comes from the variant when the line has one. Checkout already appends that size to the English and Tamil snapshot names, so the meta line does not repeat it.
 - Order status does not show a tracking link, a rating, or report-a-problem. Cancelled and failed delivery use a banner instead of the four-step happy path.
 - Order status uses the shared shell header and footer. The prototype sticky header is not copied. The items total is labelled “Order total” because cash on delivery is not paid yet.

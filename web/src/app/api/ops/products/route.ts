@@ -46,6 +46,10 @@ type OpsProductsRequestBody =
       packingNotesEn?: string;
       ingredientsEn?: string;
       howToPrepareEn?: string;
+      bonesEn?: string;
+      textureEn?: string;
+      soakEn?: string;
+      bestDishesEn?: string;
       variants?: NewVariantInput[];
     }
   | {
@@ -62,6 +66,10 @@ type OpsProductsRequestBody =
       packingNotesEn?: string;
       ingredientsEn?: string;
       howToPrepareEn?: string;
+      bonesEn?: string;
+      textureEn?: string;
+      soakEn?: string;
+      bestDishesEn?: string;
     }
   | {
       action: "addVariant";
@@ -145,6 +153,10 @@ export async function POST(request: Request) {
           packingNotesEn: body.packingNotesEn,
           ingredientsEn: body.ingredientsEn,
           howToPrepareEn: body.howToPrepareEn,
+          bonesEn: body.bonesEn,
+          textureEn: body.textureEn,
+          soakEn: body.soakEn,
+          bestDishesEn: body.bestDishesEn,
           variants: Array.isArray(body.variants)
             ? body.variants.map((v) => ({
                 sizeLabel: String(v?.sizeLabel ?? ""),
@@ -175,6 +187,10 @@ export async function POST(request: Request) {
           packingNotesEn: body.packingNotesEn,
           ingredientsEn: body.ingredientsEn,
           howToPrepareEn: body.howToPrepareEn,
+          bonesEn: body.bonesEn,
+          textureEn: body.textureEn,
+          soakEn: body.soakEn,
+          bestDishesEn: body.bestDishesEn,
           actor,
         });
         revalidateOpsAndStorefront();

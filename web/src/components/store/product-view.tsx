@@ -3,16 +3,13 @@
 import Link from "next/link"
 import { useState } from "react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+import { productDeliveryCopy } from "@/lib/deliveryAmount"
 import { formatRupees } from "@/lib/money"
+import { pricePerKgPaise } from "@/lib/packPrice"
 import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { ProductCard, ProductDetail, StoreCopy, VariantCard } from "@/server/catalogue"
 import { useCart } from "./cart-context"
 import { PinCheck, buildUnservedHelp } from "./pin-check"
-
-function gramsFromLabel(label: string): number | null {
-  const match = label.match(/(\d+)\s*g/i)
-  return match ? Number(match[1]) : null
-}
 
 function productSoldOut(variants: { sellable: number }[]): boolean {
   return variants.length === 0 || variants.every((item) => item.sellable <= 0)
@@ -23,18 +20,29 @@ export function ProductView({
   copy,
   product,
   related,
+  localChargePaise,
+  localFreeAbovePaise,
 }: {
   locale: "en" | "ta"
   copy: StoreCopy
   product: ProductDetail
   related: ProductCard[]
+  localChargePaise: number | null
+  localFreeAbovePaise: number | null
 }) {
   const text = copy.text
   const soldOut = productSoldOut(product.variants)
   const first = product.variants.find((variant) => variant.sellable > 0) ?? product.variants[0]
   const [variantId, setVariantId] = useState(String(first?.id ?? ""))
   const variant = product.variants.find((item) => String(item.id) === variantId) ?? first
-  const grams = variant ? gramsFromLabel(variant.sizeLabel) : null
+  const perKgPaise = variant ? pricePerKgPaise(variant.pricePaise, variant.sizeLabel) : null
+  const deliveryCopy = productDeliveryCopy({
+    courierEnabled: copy.courierEnabled,
+    courierChargePaise: copy.courierChargePaise,
+    courierFreeAbovePaise: copy.courierFreeAbovePaise,
+    localChargePaise,
+    localFreeAbovePaise,
+  })
   const cutoff = product.cutoffAt
     ? new Intl.DateTimeFormat(locale === "ta" ? "ta-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(product.cutoffAt))
     : ""
@@ -42,10 +50,14 @@ export function ProductView({
     product.shelfLife ? { label: text["product.shelf"], value: product.shelfLife } : null,
     product.saltNote ? { label: text["product.salt"], value: product.saltNote } : null,
     product.packingNotes ? { label: text["product.packing"], value: product.packingNotes } : null,
+    product.bones?.trim() ? { label: text["product.bones"], value: product.bones } : null,
+    product.texture?.trim() ? { label: text["product.texture"], value: product.texture } : null,
   ].filter((item): item is { label: string; value: string } => item !== null)
   const sections = [
     [text["product.ingredients"], product.ingredients],
     [text["product.prepare"], product.howToPrepare],
+    [text["product.soak"], product.soak?.trim()],
+    [text["product.bestDishes"], product.bestDishes?.trim()],
   ].filter((section): section is [string, string] => Boolean(section[1]))
 
   return (
@@ -98,9 +110,9 @@ export function ProductView({
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-xs font-bold text-ink">{text["product.packSize"]}</span>
-              {variant && grams ? (
+              {perKgPaise !== null ? (
                 <span className="text-xs font-semibold text-muted-foreground tabular-nums">
-                  {formatRupees(Math.round((variant.pricePaise / grams) * 100))} / 100g
+                  {formatRupees(perKgPaise)} {text["product.perKg"]}
                 </span>
               ) : null}
             </div>
@@ -126,6 +138,7 @@ export function ProductView({
             imagePath={product.imagePath}
             variant={variant}
             soldOut={!variant || variant.sellable <= 0}
+            deliveryCopy={deliveryCopy}
           />
           {cutoff ? <p className="text-sm text-muted-foreground">{text["product.cutoff"]} {cutoff}</p> : null}
 
@@ -170,6 +183,14 @@ export function ProductView({
           </div>
         </section>
       ) : null}
+
+      <PhonePurchaseBar
+        copy={copy}
+        productName={product.name}
+        imagePath={product.imagePath}
+        variant={variant}
+        soldOut={!variant || variant.sellable <= 0}
+      />
     </main>
   )
 }
@@ -285,22 +306,16 @@ function PurchaseBox({
   imagePath,
   variant,
   soldOut,
+  deliveryCopy,
 }: {
   copy: StoreCopy
   productName: string
   imagePath: string | null
   variant: VariantCard | undefined
   soldOut: boolean
+  deliveryCopy: string | null
 }) {
-  const cart = useCart()
   const text = copy.text
-  const quantity = variant ? cart.items.find((item) => item.key === `variant-${variant.id}`)?.quantity ?? 0 : 0
-  const notify = buildWhatsappHref(
-    copy.whatsappE164,
-    variant
-      ? `Hi ${copy.brandName}, please notify me when ${productName} (${variant.sizeLabel}) is back in stock.`
-      : `Hi ${copy.brandName}, please notify me when ${productName} is back in stock.`,
-  )
 
   return (
     <div
@@ -320,34 +335,109 @@ function PurchaseBox({
           {variant ? `${variant.sizeLabel}${soldOut ? ` · ${text["home.outOfStock"]}` : ""}` : text["home.outOfStock"]}
         </div>
       </div>
-      {soldOut && notify ? (
-        <a
-          href={notify}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-ink px-4 text-xs font-bold text-card"
-        >
-          Notify me on WhatsApp
-        </a>
-      ) : null}
-      {variant && !soldOut && quantity === 0 ? (
-        <button
-          type="button"
-          className="min-h-11 rounded-full bg-ink px-6 text-xs font-bold text-card"
-          onClick={() => cart.add({ key: `variant-${variant.id}`, name: productName, sizeLabel: variant.sizeLabel, pricePaise: variant.pricePaise, imagePath }, 1)}
-        >
-          {text["product.add"]}
-        </button>
-      ) : null}
-      {variant && !soldOut && quantity > 0 ? (
-        <QuantityStepper
-          quantity={quantity}
-          decreaseLabel={text["nav.decrease"]}
-          increaseLabel={text["nav.increase"]}
-          onChange={(next) => cart.setQuantity(`variant-${variant.id}`, next)}
-        />
+      <PurchaseAction copy={copy} productName={productName} imagePath={imagePath} variant={variant} soldOut={soldOut} />
+      {deliveryCopy ? (
+        <p className="w-full text-xs text-muted-foreground tabular-nums">{deliveryCopy}</p>
       ) : null}
     </div>
+  )
+}
+
+function PhonePurchaseBar({
+  copy,
+  productName,
+  imagePath,
+  variant,
+  soldOut,
+}: {
+  copy: StoreCopy
+  productName: string
+  imagePath: string | null
+  variant: VariantCard | undefined
+  soldOut: boolean
+}) {
+  const text = copy.text
+
+  // The shared id lets StoreShell measure this bar and pad the footer beneath it.
+  return (
+    <div id="cart-bar" data-surface="ink" className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-turmeric bg-ink pb-[env(safe-area-inset-bottom)] text-card lg:hidden">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+        <div className="min-w-0">
+          {variant ? <p className="text-sm font-bold tabular-nums">{formatRupees(variant.pricePaise)}</p> : null}
+          <p className="truncate text-[11px] text-turmeric">
+            {variant ? `${variant.sizeLabel}${soldOut ? ` · ${text["home.outOfStock"]}` : ""}` : text["home.outOfStock"]}
+          </p>
+        </div>
+        <PurchaseAction copy={copy} productName={productName} imagePath={imagePath} variant={variant} soldOut={soldOut} onInk />
+      </div>
+    </div>
+  )
+}
+
+function PurchaseAction({
+  copy,
+  productName,
+  imagePath,
+  variant,
+  soldOut,
+  onInk = false,
+}: {
+  copy: StoreCopy
+  productName: string
+  imagePath: string | null
+  variant: VariantCard | undefined
+  soldOut: boolean
+  onInk?: boolean
+}) {
+  const cart = useCart()
+  const text = copy.text
+  const quantity = variant ? cart.items.find((item) => item.key === `variant-${variant.id}`)?.quantity ?? 0 : 0
+  const notify = buildWhatsappHref(
+    copy.whatsappE164,
+    variant
+      ? `Hi ${copy.brandName}, please notify me when ${productName} (${variant.sizeLabel}) is back in stock.`
+      : `Hi ${copy.brandName}, please notify me when ${productName} is back in stock.`,
+  )
+
+  if (soldOut) {
+    return notify ? (
+      <a
+        href={notify}
+        target="_blank"
+        rel="noreferrer"
+        className={
+          onInk
+            ? "inline-flex min-h-11 shrink-0 items-center rounded-full bg-turmeric px-4 text-xs font-bold text-ink hover:bg-turmeric/90"
+            : "inline-flex min-h-11 shrink-0 items-center rounded-full bg-ink px-4 text-xs font-bold text-card"
+        }
+      >
+        Notify me on WhatsApp
+      </a>
+    ) : null
+  }
+  if (!variant) return null
+  if (quantity === 0) {
+    return (
+      <button
+        type="button"
+        className={
+          onInk
+            ? "min-h-11 shrink-0 rounded-full bg-turmeric px-5 text-xs font-bold text-ink hover:bg-turmeric/90"
+            : "min-h-11 rounded-full bg-ink px-6 text-xs font-bold text-card"
+        }
+        onClick={() => cart.add({ key: `variant-${variant.id}`, name: productName, sizeLabel: variant.sizeLabel, pricePaise: variant.pricePaise, imagePath }, 1)}
+      >
+        {text["product.add"]}
+      </button>
+    )
+  }
+  return (
+    <QuantityStepper
+      quantity={quantity}
+      decreaseLabel={text["nav.decrease"]}
+      increaseLabel={text["nav.increase"]}
+      onChange={(next) => cart.setQuantity(`variant-${variant.id}`, next)}
+    />
   )
 }
 
@@ -365,7 +455,7 @@ function QuantityStepper({
   return (
     <div className="flex items-center overflow-hidden rounded-full border-2 border-ink bg-secondary">
       <button type="button" className="min-h-11 min-w-11 font-bold text-ink" aria-label={decreaseLabel} onClick={() => onChange(quantity - 1)}>−</button>
-      <span className="min-w-6 text-center text-xs font-bold tabular-nums">{quantity}</span>
+      <span className="min-w-6 text-center text-xs font-bold text-ink tabular-nums">{quantity}</span>
       <button type="button" className="min-h-11 min-w-11 font-bold text-ink" aria-label={increaseLabel} onClick={() => onChange(quantity + 1)}>+</button>
     </div>
   )

@@ -479,6 +479,47 @@ function VariantEditorRow({
   )
 }
 
+type FishFactField = [value: string, onChange: (value: string) => void]
+
+function FishFactInputs({
+  bones,
+  texture,
+  soak,
+  bestDishes,
+  inputClassName,
+}: {
+  bones: FishFactField
+  texture: FishFactField
+  soak: FishFactField
+  bestDishes: FishFactField
+  inputClassName: string
+}) {
+  const inputs: [label: string, placeholder: string, field: FishFactField][] = [
+    ["Bones", "e.g. Small bones remain", bones],
+    ["Texture", "e.g. Firm when fried", texture],
+    ["Soak", "Describe whether and how to soak", soak],
+    ["Best dishes", "e.g. Fry with onion and chilli", bestDishes],
+  ]
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {inputs.map(([label, placeholder, [value, onChange]]) => (
+        <label key={label} className="block space-y-1">
+          <span className="block text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+            {label}
+          </span>
+          <input
+            type="text"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder={placeholder}
+            className={inputClassName}
+          />
+        </label>
+      ))}
+    </div>
+  )
+}
+
 function ProductEditorCard({
   product,
   onSaved,
@@ -500,6 +541,10 @@ function ProductEditorCard({
   const [packingNotesEn, setPackingNotesEn] = useState(product.packingNotesEn ?? "")
   const [ingredientsEn, setIngredientsEn] = useState(product.ingredientsEn ?? "")
   const [howToPrepareEn, setHowToPrepareEn] = useState(product.howToPrepareEn ?? "")
+  const [bonesEn, setBonesEn] = useState(product.bonesEn ?? "")
+  const [textureEn, setTextureEn] = useState(product.textureEn ?? "")
+  const [soakEn, setSoakEn] = useState(product.soakEn ?? "")
+  const [bestDishesEn, setBestDishesEn] = useState(product.bestDishesEn ?? "")
   const [savingDetails, setSavingDetails] = useState(false)
   const [detailsFeedback, setDetailsFeedback] = useState<Feedback>(null)
 
@@ -524,6 +569,10 @@ function ProductEditorCard({
     setPackingNotesEn(product.packingNotesEn ?? "")
     setIngredientsEn(product.ingredientsEn ?? "")
     setHowToPrepareEn(product.howToPrepareEn ?? "")
+    setBonesEn(product.bonesEn ?? "")
+    setTextureEn(product.textureEn ?? "")
+    setSoakEn(product.soakEn ?? "")
+    setBestDishesEn(product.bestDishesEn ?? "")
   }, [product])
 
   async function handleSaveDetails(event: React.FormEvent<HTMLFormElement>) {
@@ -549,6 +598,10 @@ function ProductEditorCard({
           packingNotesEn: packingNotesEn.trim(),
           ingredientsEn: ingredientsEn.trim(),
           howToPrepareEn: howToPrepareEn.trim(),
+          bonesEn: bonesEn.trim(),
+          textureEn: textureEn.trim(),
+          soakEn: soakEn.trim(),
+          bestDishesEn: bestDishesEn.trim(),
         }),
       })
       const data = (await response.json().catch(() => ({}))) as { error?: string }
@@ -943,6 +996,14 @@ function ProductEditorCard({
             </label>
           </div>
 
+          <FishFactInputs
+            bones={[bonesEn, setBonesEn]}
+            texture={[textureEn, setTextureEn]}
+            soak={[soakEn, setSoakEn]}
+            bestDishes={[bestDishesEn, setBestDishesEn]}
+            inputClassName="min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+          />
+
           {detailsFeedback ? (
             <div
               role={detailsFeedback.kind === "error" ? "alert" : "status"}
@@ -1322,6 +1383,10 @@ export function ProductsOpsView({
   const [ingredientsEn, setIngredientsEn] = useState("")
   const [howToPrepareEn, setHowToPrepareEn] = useState("")
   const [packingNotesEn, setPackingNotesEn] = useState("")
+  const [bonesEn, setBonesEn] = useState("")
+  const [textureEn, setTextureEn] = useState("")
+  const [soakEn, setSoakEn] = useState("")
+  const [bestDishesEn, setBestDishesEn] = useState("")
   const [draftVariants, setDraftVariants] = useState<DraftVariant[]>([
     { sizeLabel: "250g", priceRupees: "180", onHand: "15" },
     { sizeLabel: "500g", priceRupees: "340", onHand: "10" },
@@ -1400,6 +1465,10 @@ export function ProductsOpsView({
     setIngredientsEn("")
     setHowToPrepareEn("")
     setPackingNotesEn("")
+    setBonesEn("")
+    setTextureEn("")
+    setSoakEn("")
+    setBestDishesEn("")
     setDraftVariants([
       { sizeLabel: "250g", priceRupees: "180", onHand: "15" },
       { sizeLabel: "500g", priceRupees: "340", onHand: "10" },
@@ -1455,6 +1524,10 @@ export function ProductsOpsView({
           ingredientsEn: ingredientsEn.trim() || undefined,
           howToPrepareEn: howToPrepareEn.trim() || undefined,
           packingNotesEn: packingNotesEn.trim() || undefined,
+          bonesEn: bonesEn.trim() || undefined,
+          textureEn: textureEn.trim() || undefined,
+          soakEn: soakEn.trim() || undefined,
+          bestDishesEn: bestDishesEn.trim() || undefined,
           variants: parsedVariants,
         }),
       })
@@ -1728,6 +1801,14 @@ export function ProductsOpsView({
                 />
               </label>
             </div>
+
+            <FishFactInputs
+              bones={[bonesEn, setBonesEn]}
+              texture={[textureEn, setTextureEn]}
+              soak={[soakEn, setSoakEn]}
+              bestDishes={[bestDishesEn, setBestDishesEn]}
+              inputClassName="min-h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-ink placeholder:text-muted-foreground focus:border-ink focus:outline-none"
+            />
 
             {/* Initial Pack Sizes (unlimited) */}
             <div className="space-y-2.5 rounded-xl border border-border bg-background/60 p-3.5">

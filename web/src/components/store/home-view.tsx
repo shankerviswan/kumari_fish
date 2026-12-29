@@ -261,7 +261,40 @@ export function HomeView({
           </a>
         ) : null}
       </section>
+
+      <ShopTrust copy={copy} fssaiLabel={fssaiLabel} />
     </main>
+  )
+}
+
+function ShopTrust({ copy, fssaiLabel }: { copy: StoreCopy; fssaiLabel: string | null }) {
+  const title = copy.brandName.trim()
+  const facts = [
+    { label: "Address", value: copy.address.trim() },
+    { label: "Phone", value: copy.phoneDisplay.trim() },
+    { label: "Order hours", value: copy.orderHours.trim() },
+  ].filter((fact) => fact.value)
+  if (facts.length === 0 && !fssaiLabel) return null
+
+  return (
+    <section id="shop-trust" className="flex flex-col gap-4 rounded-2xl border-2 border-border bg-card p-5 md:p-6">
+      {title ? <h2 className="text-xl font-bold text-ink">{title}</h2> : null}
+      {facts.length > 0 ? (
+        <dl className="grid gap-3 md:grid-cols-3">
+          {facts.map((fact) => (
+            <div key={fact.label} className="rounded-xl border border-border bg-background/70 p-4">
+              <dt className="text-xs font-bold text-muted-foreground">{fact.label}</dt>
+              <dd className="mt-1 text-sm font-bold break-words text-ink">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {fssaiLabel ? (
+        <p className="inline-flex items-center self-start rounded-full border border-ink/20 bg-secondary px-3 py-1 text-xs font-bold text-ink tabular-nums">
+          {fssaiLabel}
+        </p>
+      ) : null}
+    </section>
   )
 }
 

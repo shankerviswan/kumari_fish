@@ -55,7 +55,8 @@ export function StoreShell({
   const hideShellCartBar =
     pathname === `/${locale}/cart` ||
     pathname === `/${locale}/checkout` ||
-    pathname.startsWith(`/${locale}/orders`)
+    pathname.startsWith(`/${locale}/orders`) ||
+    pathname.startsWith(`/${locale}/products/`)
   const [barSpace, setBarSpace] = useState("0px")
   const [pinOpen, setPinOpen] = useState(false)
   const [confirmedArea, setConfirmedArea] = useState<DeliveryArea | null>(null)
