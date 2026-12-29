@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { courierFeeIsFree } from "@/lib/deliveryAmount"
 import { formatRupees } from "@/lib/money"
 import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { StoreCopy } from "@/server/catalogue"
@@ -50,7 +51,7 @@ export function buildUnservedHelp(copy: StoreCopy): UnservedHelp {
 
 function formatCourierSummary(option: CourierOption): string {
   const fee =
-    option.courierChargePaise === 0
+    courierFeeIsFree(option.courierChargePaise, option.courierFreeAbovePaise)
       ? "Free"
       : option.courierFreeAbovePaise > 0
         ? `${formatRupees(option.courierChargePaise)} (Free above ${formatRupees(option.courierFreeAbovePaise)})`

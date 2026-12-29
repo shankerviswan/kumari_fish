@@ -27,6 +27,7 @@ export default async function LocaleLayout({
         copy={copy}
         areas={places.rows.map((row) => row.locality)}
         freeAbovePaise={zone.rows[0]?.free_above_paise ?? 0}
+        hasLocalZone={zone.rows.length > 0}
       >
         {children}
       </StoreShell>

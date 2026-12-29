@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
+import { courierFeeIsFree, deliveryAmountPaise, deliveryIsFree } from "@/lib/deliveryAmount"
 import { formatRupees } from "@/lib/money"
 import { openRazorpayCheckout, type RazorpayPayment } from "@/lib/razorpay-checkout"
 import { markPaymentSubmitted } from "@/lib/submitted-payment"
@@ -551,14 +552,13 @@ function DeliverToFields({
   const showModeSelector = courierAvailable && localities.length > 0
   const isCourier = deliveryMode === "courier"
   const sampleLocal = localities[0]
-  const courierFeeLabel =
-    copy.courierChargePaise === 0
-      ? "Free"
-      : copy.courierFreeAbovePaise > 0
-        ? `${formatRupees(copy.courierChargePaise)} · Free above ${formatRupees(copy.courierFreeAbovePaise)}`
-        : formatRupees(copy.courierChargePaise)
+  const courierFeeLabel = courierFeeIsFree(copy.courierChargePaise, copy.courierFreeAbovePaise)
+    ? "Free"
+    : copy.courierFreeAbovePaise > 0
+      ? `${formatRupees(copy.courierChargePaise)} · Free above ${formatRupees(copy.courierFreeAbovePaise)}`
+      : formatRupees(copy.courierChargePaise)
   const localFeeLabel = sampleLocal
-    ? sampleLocal.chargePaise === 0
+    ? courierFeeIsFree(sampleLocal.chargePaise, sampleLocal.freeAbovePaise)
       ? "Free"
       : sampleLocal.freeAbovePaise > 0
         ? `${formatRupees(sampleLocal.chargePaise)} · Free above ${formatRupees(sampleLocal.freeAbovePaise)}`
@@ -940,7 +940,7 @@ function BillEstimate({
         <span className="text-right">
           {delivery == null ? (
             <span className="font-bold text-ink">Calculated at checkout</span>
-          ) : freeAbovePaise > 0 && subtotal > 0 && subtotal >= freeAbovePaise ? (
+          ) : deliveryIsFree(subtotal, freeAbovePaise) ? (
             <span className="font-bold text-ink">Free</span>
           ) : (
             <>
@@ -1010,10 +1010,4 @@ function PlaceOrderButton({
       {pending ? "Placing order…" : "Place order"}
     </button>
   )
-}
-
-function deliveryAmountPaise(subtotal: number, freeAbovePaise: number, deliveryChargePaise: number | null) {
-  if (deliveryChargePaise == null) return null
-  if (freeAbovePaise > 0 && subtotal > 0 && subtotal >= freeAbovePaise) return 0
-  return deliveryChargePaise
 }

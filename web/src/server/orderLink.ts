@@ -46,6 +46,8 @@ export type OrderStatusPayload = {
   orderId: number;
   status: string;
   paymentStatus: string;
+  /** True while a payment captured after the order ended is still waiting for the shop's review. */
+  latePaidCancel: boolean;
   paymentWindow: PaymentWindow;
   holdUntil: Date | null;
   totalPaise: number;
@@ -74,10 +76,13 @@ export type OrderStatusPayload = {
 
 export async function readOrderByToken(token: string, now = new Date()): Promise<OrderStatusPayload> {
   const { getPool } = await import("./db");
+  // needs_review alone also covers mismatched captures, and a later mismatch overwrites review_reason.
+  // The late_capture audit row identifies the late payment. An order that was ever confirmed is excluded.
   const result = await getPool().query<{
     order_id: number;
     status: string;
     payment_status: string;
+    late_paid_cancel: boolean;
     total_paise: number;
     delivery_paise: number;
     expires_at: Date;
@@ -102,7 +107,15 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
             o.customer_name, o.phone, o.channel, o.hold_until, o.gateway_order_id,
             o.delivery_mode, o.delivery_pin, o.delivery_locality, o.delivery_city, o.delivery_state,
             o.street_address, o.landmark, o.packing_note, o.tracking_partner, o.tracking_number,
-            s.name AS slot_name
+            s.name AS slot_name,
+            (o.status = 'Cancelled' AND o.channel = 'online' AND o.payment_status = 'Paid' AND o.needs_review
+              AND EXISTS (
+                SELECT 1 FROM audit_log a
+                WHERE a.entity = 'payment' AND a.entity_id = o.id::text AND a.action = 'late_capture'
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM order_status_events e WHERE e.order_id = o.id AND e.to_status = 'Confirmed'
+              )) AS late_paid_cancel
      FROM order_tokens t
      JOIN orders o ON o.id = t.order_id
      LEFT JOIN slots s ON s.id = o.slot_id
@@ -136,6 +149,7 @@ export async function readOrderByToken(token: string, now = new Date()): Promise
     orderId: row.order_id,
     status: row.status,
     paymentStatus: row.payment_status,
+    latePaidCancel: row.late_paid_cancel,
     paymentWindow: paymentWindowFor(row, now),
     // Older COD orders may still have a hold deadline saved. COD orders no longer expire.
     holdUntil: row.channel === "online" ? row.hold_until : null,

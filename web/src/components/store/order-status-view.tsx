@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useState } from "react"
 import { formatRupees } from "@/lib/money"
+import { latePaidCancelDetail } from "@/lib/orderStatusCopy"
 import { openRazorpayCheckout, type RazorpayPayment } from "@/lib/razorpay-checkout"
 import { markPaymentSubmitted, usePaymentSubmitted } from "@/lib/submitted-payment"
 import { buildWhatsappHref } from "@/lib/whatsapp"
@@ -172,7 +173,12 @@ export function OrderStatusView({
     )
   }
 
-  const timeline = timelineForStatus(order.status)
+  const statusTimeline = timelineForStatus(order.status)
+  // The hero and the timeline both show this stopped detail.
+  const timeline: OrderTimeline =
+    order.latePaidCancel && statusTimeline.kind === "stopped"
+      ? { ...statusTimeline, detail: latePaidCancelDetail(order.orderId) }
+      : statusTimeline
   const name = firstName(order.customerName)
   const whatsapp = buildWhatsappHref(copy.whatsappE164)
   const payable = order.paymentWindow === "open"

@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { useMemo, useState } from "react"
+import { courierFeeIsFree } from "@/lib/deliveryAmount"
 import { formatRupees } from "@/lib/money"
 import { buildWhatsappHref } from "@/lib/whatsapp"
 import type { ComboCard, ProductCard, StoreCopy } from "@/server/catalogue"
@@ -236,7 +237,7 @@ export function HomeView({
         <h2 className="text-xl font-bold text-ink">{text["home.deliveryTitle"]}</h2>
         {copy.courierEnabled ? (
           <p className="text-sm text-muted-foreground">
-            {text["home.courierDelivery"]}: {copy.courierChargePaise > 0 ? formatRupees(copy.courierChargePaise) : "Free"}
+            {text["home.courierDelivery"]}: {courierFeeIsFree(copy.courierChargePaise, copy.courierFreeAbovePaise) ? "Free" : formatRupees(copy.courierChargePaise)}
             {copy.courierChargePaise > 0 && copy.courierFreeAbovePaise > 0
               ? ` · ${text["home.freeAbove"]} ${formatRupees(copy.courierFreeAbovePaise)}`
               : null}

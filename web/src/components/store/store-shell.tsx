@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
 import { MapPinIcon, ShoppingCartIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { deliveryIsFree } from "@/lib/deliveryAmount"
 import { formatRupees } from "@/lib/money"
 import type { StoreCopy } from "@/server/catalogue"
 import { cartSubtotalPaise } from "./cart-view"
@@ -39,12 +40,14 @@ export function StoreShell({
   copy,
   areas,
   freeAbovePaise,
+  hasLocalZone,
   children,
 }: {
   locale: "en" | "ta"
   copy: StoreCopy
   areas: string[]
   freeAbovePaise: number
+  hasLocalZone: boolean
   children: React.ReactNode
 }) {
   const cart = useCart()
@@ -64,6 +67,10 @@ export function StoreShell({
       : copy.courierEnabled
         ? copy.courierFreeAbovePaise
         : freeAbovePaise
+  // The layout fallback is also ₹0 when no zone exists, so only trust a ₹0 threshold from a known source.
+  const hasKnownFreeAbove =
+    hasLocalZone ||
+    (confirmedArea?.mode === "local" ? confirmedArea.freeAbovePaise != null : copy.courierEnabled)
 
   useEffect(() => {
     setConfirmedArea(readSavedDeliveryArea())
@@ -258,7 +265,7 @@ export function StoreShell({
               <p className="truncate text-[11px] text-turmeric">
                 {activeFreeAbovePaise > 0 && subtotal < activeFreeAbovePaise
                   ? `Add ${formatRupees(activeFreeAbovePaise - subtotal)} for free delivery`
-                  : activeFreeAbovePaise > 0 && subtotal >= activeFreeAbovePaise
+                  : (activeFreeAbovePaise > 0 || hasKnownFreeAbove) && deliveryIsFree(subtotal, activeFreeAbovePaise)
                     ? "Free delivery unlocked!"
                     : `${cart.count} ${copy.text["nav.items"]}`}
               </p>
