@@ -4,6 +4,7 @@ import { DomainError } from "../../../../server/errors";
 import {
   addVariantToProduct,
   createProductWithVariants,
+  setProductArchived,
   toggleComboActive,
   updateProductDetails,
   updateVariantStockAndPrice,
@@ -74,6 +75,11 @@ type OpsProductsRequestBody =
       comboId?: number;
       active?: boolean;
       pricePaise?: number;
+    }
+  | {
+      action: "setProductArchived";
+      productId?: number;
+      archived?: boolean;
     };
 
 function statusForDomainError(error: DomainError): number {
@@ -197,6 +203,18 @@ export async function POST(request: Request) {
         });
         revalidateOpsAndStorefront();
         return NextResponse.json({ ok: true, combo });
+      }
+      case "setProductArchived": {
+        if (typeof body.archived !== "boolean") {
+          throw new DomainError("VALIDATION", "archived must be a boolean.");
+        }
+        const product = await setProductArchived({
+          productId: requireFiniteNumber(body.productId, "productId"),
+          archived: body.archived,
+          actor,
+        });
+        revalidateOpsAndStorefront();
+        return NextResponse.json({ ok: true, product });
       }
       default:
         return NextResponse.json({ error: "Unsupported action." }, { status: 400 });

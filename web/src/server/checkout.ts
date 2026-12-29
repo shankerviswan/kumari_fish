@@ -357,9 +357,10 @@ async function loadLines(client: pg.PoolClient, lines: CartLine[]): Promise<Pric
         `SELECT v.id, v.price_paise, v.tax_rate_bps, v.size_label,
                 en.name AS name_en, ta.name AS name_ta
          FROM variants v
+         JOIN products p ON p.id = v.product_id
          JOIN product_translations en ON en.product_id = v.product_id AND en.locale = 'en'
          LEFT JOIN product_translations ta ON ta.product_id = v.product_id AND ta.locale = 'ta'
-         WHERE v.id = $1`,
+         WHERE v.id = $1 AND p.archived = false`,
         [line.variantId],
       );
       const variant = row.rows[0];
@@ -401,6 +402,18 @@ async function loadLines(client: pg.PoolClient, lines: CartLine[]): Promise<Pric
         [line.comboId],
       );
       if (components.rows.length === 0) throw new DomainError("CART", "That combo has no components.");
+      const archivedComponent = await client.query(
+        `SELECT 1
+         FROM combo_components cc
+         JOIN variants v ON v.id = cc.variant_id
+         JOIN products p ON p.id = v.product_id
+         WHERE cc.combo_id = $1 AND p.archived = true
+         LIMIT 1`,
+        [line.comboId],
+      );
+      if ((archivedComponent.rowCount ?? 0) > 0) {
+        throw new DomainError("CART", "That combo is not available.");
+      }
       priced.push({
         kind: "combo",
         nameEn: comboRow.name_en,
@@ -478,8 +491,12 @@ export async function comboIsAvailable(comboId: number): Promise<boolean> {
           SELECT 1
           FROM combo_components cc
           JOIN variants v ON v.id = cc.variant_id
+          JOIN products p ON p.id = v.product_id
           WHERE cc.combo_id = c.id
-            AND (v.on_hand - v.reserved - v.committed) < cc.quantity
+            AND (
+              p.archived = true
+              OR (v.on_hand - v.reserved - v.committed) < cc.quantity
+            )
         ) AS available
      FROM combos c
      WHERE c.id = $1`,

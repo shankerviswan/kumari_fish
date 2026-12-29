@@ -82,8 +82,12 @@ Phone Home product cards sit in a horizontal snap strip (~260px wide). From `md`
 
 Launch blockers (need backend and DB work, not a visual pass):
 
-- **Prepaid checkout.** Razorpay prepaid checkout and signed webhook capture are now wired (enabled automatically when `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are set in `.env` and online payments are enabled in `/ops/settings`). Run a Test Mode capture before enabling public ordering.
-- **Deployment & launch ops.** Settings live on the Railway service: root directory `web`, Railpack, pre-deploy `npm run migrate:release`, start `npm start`. Set `DATABASE_URL`, `PAYLOAD_SECRET`, and `CRON_SECRET`, attach a volume at `/app/media`, and schedule `POST /api/cron/release-holds` every 5–10 minutes. The catalogue starts empty; add products in `/ops/products`.
+- **Prepaid checkout.** Razorpay prepaid checkout and signed webhook capture are wired (enabled when `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are set and online payments are enabled in `/ops/settings`). A Test Mode payment was confirmed by the webhook on the Railway site on 2026-12-29. Repeat the check after moving to the client's Razorpay account.
+- **Deployment & launch ops.** Settings live on the Railway service: root directory `web`, Railpack, pre-deploy `npm run migrate:release`, start `npm start`. Set `DATABASE_URL`, `PAYLOAD_SECRET`, and `CRON_SECRET`, attach a volume at `/app/media`, and schedule `POST /api/cron/release-holds` every 5–10 minutes. On Railway this is the `release-holds` function, every 10 minutes. The catalogue starts empty; add products in `/ops/products`.
+
+Products:
+
+- **Archive a product in `/ops/products`.** Archive hides a product from the shop, product page, cart suggestions, and low-stock alerts. Checkout refuses that product, and a combo that uses it is unavailable. Past orders stay readable. Restore puts it back on sale. Stock is left as it is. Permanent delete is still not offered, because orders, stock history and combos refer to the pack sizes.
 
 Cart and checkout:
 

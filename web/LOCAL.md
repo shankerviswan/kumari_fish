@@ -57,4 +57,4 @@ Required variables: `DATABASE_URL` (the Postgres plugin private URL), `PAYLOAD_S
 
 Create the first owner at `/admin`, then sign in at `/ops/login`. The catalogue is empty until products are added in `/ops/products`. Do not run `seed:catalogue` against a Railway database; that script only accepts `kumari` and `kumari_test`.
 
-Schedule a second Railway service, or an external cron, to `POST /api/cron/release-holds` with `Authorization: Bearer $CRON_SECRET` every 5–10 minutes to release expired online holds. The `/ops/orders` button releases them by hand.
+Schedule a second Railway service, or an external cron, to `POST /api/cron/release-holds` with `Authorization: Bearer $CRON_SECRET` every 5–10 minutes to release expired online holds. The `/ops/orders` button releases them by hand. Production runs the Railway function `release-holds` every 10 minutes with `CRON_SECRET=${{web.CRON_SECRET}}` and `RELEASE_HOLDS_URL` set to the full endpoint URL. Keep that Railway domain, or update the variable, when a custom domain is added.

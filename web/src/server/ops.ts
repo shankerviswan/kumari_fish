@@ -149,7 +149,8 @@ export async function readOpsOverview(): Promise<OpsOverview> {
       FROM variants v
       JOIN products p ON p.id = v.product_id
       LEFT JOIN product_translations pt ON pt.product_id = p.id AND pt.locale = 'en'
-      WHERE (v.on_hand - v.reserved - v.committed) <= 5
+      WHERE p.archived = false
+        AND (v.on_hand - v.reserved - v.committed) <= 5
       ORDER BY (v.on_hand - v.reserved - v.committed) ASC, p.id ASC, v.id ASC
       LIMIT 8`,
     ),

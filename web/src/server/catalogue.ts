@@ -132,6 +132,7 @@ export async function listCatalogue(locale: Locale): Promise<{ products: Product
      JOIN product_translations en ON en.product_id = p.id AND en.locale = 'en'
      LEFT JOIN product_translations loc ON loc.product_id = p.id AND loc.locale = $1
      LEFT JOIN product_translations ta ON ta.product_id = p.id AND ta.locale = 'ta'
+     WHERE p.archived = false
      ORDER BY p.id`,
     [locale],
   );
@@ -197,8 +198,12 @@ export async function listCatalogue(locale: Locale): Promise<{ products: Product
               SELECT 1
               FROM combo_components cc
               JOIN variants v ON v.id = cc.variant_id
+              JOIN products p ON p.id = v.product_id
               WHERE cc.combo_id = c.id
-                AND (v.on_hand - v.reserved - v.committed) < cc.quantity
+                AND (
+                  p.archived = true
+                  OR (v.on_hand - v.reserved - v.committed) < cc.quantity
+                )
             ) AS available
      FROM combos c
      JOIN combo_translations en ON en.combo_id = c.id AND en.locale = 'en'
@@ -245,7 +250,7 @@ export async function getProduct(slug: string, locale: Locale): Promise<ProductD
      FROM products p
      JOIN product_translations en ON en.product_id = p.id AND en.locale = 'en'
      LEFT JOIN product_translations loc ON loc.product_id = p.id AND loc.locale = $2
-     WHERE p.slug = $1`,
+     WHERE p.slug = $1 AND p.archived = false`,
     [slug, locale],
   );
   const cutoff = await getPool().query<{ cutoff_at: Date }>(

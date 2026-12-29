@@ -29,8 +29,9 @@ export type OpsProduct = {
   packingNotesEn: string | null;
   ingredientsEn: string | null;
   howToPrepareEn: string | null;
-  /** products has no active column in 001_business.sql; derived from whether any variant is sellable. */
+  /** Derived from whether any variant is sellable. Archived products stay listed in ops so they can be restored. */
   active: boolean;
+  archived: boolean;
   variants: OpsVariant[];
 };
 
@@ -77,12 +78,14 @@ export async function listOpsProducts(): Promise<OpsProductsData> {
       packing_notes_en: string | null;
       ingredients_en: string | null;
       how_to_prepare_en: string | null;
+      archived: boolean;
     }>(
       `SELECT
         p.id,
         p.slug,
         p.category_slug,
         p.image_path,
+        p.archived,
         COALESCE(en.name, p.slug) AS name_en,
         ta.name AS name_ta,
         en.summary AS summary_en,
@@ -199,6 +202,7 @@ export async function listOpsProducts(): Promise<OpsProductsData> {
       ingredientsEn: row.ingredients_en,
       howToPrepareEn: row.how_to_prepare_en,
       active: variants.some((v) => v.sellable > 0),
+      archived: row.archived,
       variants,
     };
   });
@@ -847,5 +851,60 @@ export async function toggleComboActive(input: {
       active: input.active,
       pricePaise: input.pricePaise,
     };
+  });
+}
+
+export async function setProductArchived(input: {
+  productId: number;
+  archived: boolean;
+  actor: string;
+}): Promise<{ productId: number; archived: boolean }> {
+  if (!Number.isInteger(input.productId) || input.productId <= 0) {
+    throw new DomainError("VALIDATION", "A valid productId is required.");
+  }
+  if (typeof input.archived !== "boolean") {
+    throw new DomainError("VALIDATION", "archived must be a boolean.");
+  }
+
+  return withTx(async (client) => {
+    const existing = await client.query<{
+      id: number;
+      slug: string;
+      archived: boolean;
+    }>(
+      `SELECT id, slug, archived
+       FROM products
+       WHERE id = $1
+       FOR UPDATE`,
+      [input.productId],
+    );
+
+    const row = existing.rows[0];
+    if (!row) {
+      throw new DomainError("NOT_FOUND", "Product not found.");
+    }
+
+    if (row.archived !== input.archived) {
+      await client.query(
+        `UPDATE products
+         SET archived = $2
+         WHERE id = $1`,
+        [input.productId, input.archived],
+      );
+    }
+
+    await writeAudit(client, {
+      entity: "product",
+      entityId: input.productId,
+      action: input.archived ? "ops_archive_product" : "ops_restore_product",
+      actor: input.actor,
+      details: {
+        slug: row.slug,
+        before: { archived: row.archived },
+        after: { archived: input.archived },
+      },
+    });
+
+    return { productId: row.id, archived: input.archived };
   });
 }
